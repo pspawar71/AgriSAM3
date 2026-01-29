@@ -57,21 +57,22 @@ After this, you should see:
 
    ```bat
    python
->>> import torch, sam3
->>> print(torch.__version__)
->>> print(torch.cuda.is_available())
->>> print(torch.cuda.get_device_name(0))
+  import torch, sam3
+  print(torch.__version__)
+  print(torch.cuda.is_available())
+  print(torch.cuda.get_device_name(0))
 
-The installation is correct if:
+3. The installation is correct if:
 
-No errors are printed for import qgis or import sam3.
+- No errors are printed for import qgis or import sam3.
 
-torch.__version__ shows 2.7.0 (or higher).
+- torch.__version__ shows 2.7.0 (or higher).
 
-torch.cuda.is_available() prints True.
+- torch.cuda.is_available() prints True.
 
-torch.cuda.get_device_name(0) prints the name of your GPU.
+- torch.cuda.get_device_name(0) prints the name of your GPU.
 
 Exit Python:
->>> exit()
+```bat
+exit()
 
