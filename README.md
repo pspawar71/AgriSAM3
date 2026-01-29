@@ -57,10 +57,10 @@ After this, you should see:
 
    ```bat
    python
-  import torch, sam3
-  print(torch.__version__)
-  print(torch.cuda.is_available())
-  print(torch.cuda.get_device_name(0))
+   import torch, sam3
+   print(torch.__version__)
+   print(torch.cuda.is_available())
+   print(torch.cuda.get_device_name(0))
 
 3. The installation is correct if:
 
