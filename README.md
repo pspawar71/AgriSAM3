@@ -40,7 +40,7 @@ After this, you should see:
 2. Install PyTorch with CUDA support (in the QGIS Python environment):
 
    ```bat
-  pip install torch==2.7.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
+   pip install torch==2.7.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
    
 3. Change to your sam3 folder (replace the path with where you unzipped/placed sam3):
    ```bat
