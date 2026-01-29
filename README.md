@@ -64,7 +64,7 @@ After this, you should see:
 
 3. The installation is correct if:
 
-- No errors are printed for import qgis or import sam3.
+- No errors are printed for import sam3.
 
 - torch.__version__ shows 2.7.0 (or higher).
 
