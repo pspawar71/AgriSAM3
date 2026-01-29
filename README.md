@@ -72,6 +72,18 @@ After this, you should see:
 
 - torch.cuda.get_device_name(0) prints the name of your GPU.
 
+4. Now load the model and save it to the sam3 folder for easy access and loading in every session.
+   In OSGeo4W Shell - pythonfrom sam3.model_builder import build_sam3_image_model
+   ```bat
+   import torch
+   from sam3.model_builder import build_sam3_image_model
+   from sam3.model.sam3_image_processor import Sam3Processor
+   model = build_sam3_image_model()
+   import pickle
+   pickle_path = "\path to your sam3 folder"
+   with open(pickle_path, "wb") as f:
+       pickle.dump(model, f)
+   print("Saved SAM3 model to:", pickle_path)
 Exit Python:
 ```bat
 exit()
