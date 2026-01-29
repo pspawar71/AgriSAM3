@@ -38,7 +38,7 @@ After this, you should see:
 1. Open the **OSGeo4W Shell** from the Start menu.
 
 2. Install PyTorch with CUDA support (in the QGIS Python environment):
-
+   In OSGeo4W Shell - python
    ```bat
    pip install torch==2.7.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
    
@@ -54,7 +54,7 @@ After this, you should see:
 1. Open the **OSGeo4W** from the Start menu.
 
 2. Start Python:
-
+   In OSGeo4W Shell - python
    ```bat
    python
    import torch, sam3
@@ -73,7 +73,7 @@ After this, you should see:
 - torch.cuda.get_device_name(0) prints the name of your GPU.
 
 4. Now load the model and save it to the sam3 folder for easy access and loading in every session.
-   In OSGeo4W Shell - pythonfrom sam3.model_builder import build_sam3_image_model
+   In OSGeo4W Shell - python
    ```bat
    import torch
    from sam3.model_builder import build_sam3_image_model
