@@ -84,13 +84,10 @@ After this, you should see:
    with open(pickle_path, "wb") as f:
        pickle.dump(model, f)
    print("Saved SAM3 model to:", pickle_path)
-
-Exit Python:
-   ```bat
+   #Exit Python:
    exit()
 
-
-# AgriSAM3 
+# AgriSAM3 in QGIS
 
 AgriSAM3 is a QGIS Processing plugin designed for high-precision agricultural segmentation using the **SAM3 (Segment Anything Model 3)** architecture. It allows users to perform field-based analysis by defining separate **Positive** and **Negative** prompts to refine vegetation or feature masks.
 
