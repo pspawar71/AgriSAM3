@@ -88,3 +88,72 @@ Exit Python:
 ```bat
 exit()
 
+# AgriSAM3 
+
+AgriSAM3 is a QGIS Processing plugin designed for high-precision agricultural segmentation using the **SAM3 (Segment Anything Model 3)** architecture. It allows users to perform field-based analysis by defining separate **Positive** and **Negative** prompts to refine vegetation or feature masks.
+
+## Features
+* **Dual-Prompt Logic:** Separate fields for "Positive" (what to keep) and "Negative" (what to subtract).
+* **Three Outputs:** Generates a Final Positive Mask, a Negative Mask, and a Colorful Overlay.
+
+---
+
+## Installation
+
+Follow these steps to install the plugin manually into QGIS:
+
+### 1. Download the Plugin
+* Scroll to the top of this GitHub page.
+* Click the green **Code** button and select **Download ZIP**.
+* **Important:** Keep the file as a `.zip`. Do not extract it.
+
+### 2. Install in QGIS
+* Launch **QGIS** (Version 3.0 or higher).
+* Go to the top menu and select **Plugins** > **Manage and Install Plugins...**
+* In the sidebar of the window, click on the **Install from ZIP** tab.
+* Click the **(...)** button and select the `AgriSAM3-main.zip` file you just downloaded.
+* Click **Install Plugin**.
+* *Note: If you see a security warning, click "Yes" to proceed.*
+
+### 3. Verify Installation
+* Open your **Processing Toolbox** (Ctrl+Alt+T).
+* Look for the **AgriSAM3**.
+* Double-click **AgriSAM3** to start.
+
+---
+
+## Prerequisites & Dependencies
+
+This plugin requires specific AI libraries that are not bundled with standard QGIS. To ensure the plugin runs, follow these steps:
+
+1.  Open the **QGIS Python Console** (Plugins > Python Console).
+2.  Paste and run the following command to install required libraries:
+    ```python
+    import pip
+    pip.main(['install', 'torch', 'torchvision', 'rasterio', 'matplotlib', 'pillow'])
+    ```
+3.  Ensure you have your **SAM3 model file (.pkl)** ready for the model input parameter.
+
+---
+
+## How to Use
+
+| Parameter | Description | Example |
+| :--- | :--- | :--- |
+| **Input Raster** | Your high-res RGB Geotiff | `orthomosaic.tif` |
+| **Plot Polygons** | Vector layer containing the boundaries | `field_plots.shp` |
+| **Positive Prompt** | Keywords for what you want to detect | `plants, leaves` |
+| **Negative Prompt**| Keywords for what to remove | `soil, bare ground` |
+| **Threshold** | Confidence level (0.0 to 1.0) | `0.2` |
+
+---
+
+## Performance Tracking
+* **Downloads:** This plugin tracks cumulative downloads via the [QGIS Plugin Repository](https://plugins.qgis.org/).
+* **Stars:** If you find this tool useful, please click the ⭐ **Star** button at the top of this GitHub page!
+
+## License
+This project is licensed under the **MIT** - see the `LICENSE` file for details.
+
+## Support
+For bugs or feature requests, please open an issue in the [Bug Tracker](https://github.com/pspawar71/AgriSAM3/issues).
