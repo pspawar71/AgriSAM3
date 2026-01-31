@@ -1,4 +1,4 @@
-# AgriSAM3-UAV
+# AgriSAM3
 UAV RGB canopy segmentation pipeline using the SAM‑3 model for plot-level crop analysis. Performs zero-shot segmentation of crop canopies, generates plot masks, and exports ready-to-analyze rasters for high-throughput field phenotyping workflows.
 
 This pipeline **requires** the SAM‑3 model. Please see the installation requirements of SAM‑3 on the official repository: https://github.com/facebookresearch/sam3
