@@ -1,0 +1,10 @@
+[general]
+name=AgriSAM3
+qgisMinimumVersion=3.0
+description=SAM3 Processing tools for QGIS
+version=0.1
+author=Popat Pawar, Filipe Matias, Caio Vieira
+email=pspawar71@gmail.com
+about=SAM3 segmentation implementation with support for separate positive and negative prompts.
+tags=SAM3,processing, raster, ai
+experimental=True

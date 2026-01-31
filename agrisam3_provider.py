@@ -1,0 +1,22 @@
+# -*- coding: utf-8 -*-
+import os
+from qgis.core import QgsProcessingProvider
+from qgis.PyQt.QtGui import QIcon
+from .agrisam3_algorithm import SAM3PolygonSeparatePrompts
+
+class AgriSAM3Provider(QgsProcessingProvider):
+    def loadAlgorithms(self):
+        self.addAlgorithm(SAM3PolygonSeparatePrompts())
+
+    def id(self):
+        return 'agrisam3'
+
+    def name(self):
+        return 'AgriSAM3'
+
+    def icon(self):
+        # Fixed the attribute error by using a standard fallback
+        icon_path = os.path.join(os.path.dirname(__file__), 'icon.png')
+        if os.path.exists(icon_path):
+            return QIcon(icon_path)
+        return QgsProcessingProvider.icon(self)
