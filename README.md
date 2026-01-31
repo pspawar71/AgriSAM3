@@ -84,9 +84,11 @@ After this, you should see:
    with open(pickle_path, "wb") as f:
        pickle.dump(model, f)
    print("Saved SAM3 model to:", pickle_path)
+
 Exit Python:
-```bat
-exit()
+   ```bat
+   exit()
+
 
 # AgriSAM3 
 
