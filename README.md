@@ -152,7 +152,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 * **Stars:** If you find this tool useful, please click the ⭐ **Star** button at the top of this GitHub page!
 
 ## License
-This project is licensed under the **MIT** - see the `LICENSE` file for details.
+This project is licensed under the **GPLv2** - see the `LICENSE` file for details.
 
 ## Support
 For bugs or feature requests, please open an issue in the [Bug Tracker](https://github.com/pspawar71/AgriSAM3/issues).
