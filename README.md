@@ -148,8 +148,9 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 ---
 
 ## Tutorial dataset
-You can download the UAV RGB dataset from Hugging Face [here](https://huggingface.co/datasets/pspawar71/SOYBEAN_UAV_RGB/resolve/main/072425FAY_A1A_DIV.tif)
-Download Plot Shapefile: [here](https://huggingface.co/datasets/pspawar71/SOYBEAN_UAV_RGB/resolve/main/Plot%20Shapefile.zip)
+* You can download the UAV RGB dataset from Hugging Face [here](https://huggingface.co/datasets/pspawar71/SOYBEAN_UAV_RGB/resolve/main/072425FAY_A1A_DIV.tif)
+
+* Download Plot Shapefile: [here](https://huggingface.co/datasets/pspawar71/SOYBEAN_UAV_RGB/resolve/main/Plot%20Shapefile.zip)
 
 ## Performance Tracking
 * **Downloads:** This plugin tracks cumulative downloads via the [QGIS Plugin Repository](https://plugins.qgis.org/).
