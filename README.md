@@ -80,7 +80,7 @@ After this, you should see:
    from sam3.model.sam3_image_processor import Sam3Processor
    model = build_sam3_image_model()
    import pickle
-   pickle_path = "\path to your sam3 folder"
+   pickle_path = r"\path to your sam3 folder"
    with open(pickle_path, "wb") as f:
        pickle.dump(model, f)
    print("Saved SAM3 model to:", pickle_path)
