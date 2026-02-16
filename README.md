@@ -152,6 +152,55 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 * Download Plot Shapefile: [here](https://huggingface.co/datasets/pspawar71/SOYBEAN_UAV_RGB/resolve/main/Plot%20Shapefile.zip)
 
+<br />
+
+> Begin by importing both the RGB orthoimage and the plot shapefile into QGIS. Then, access the **`AgriSAM3`** function through the **Processing Toolbox** by navigating to **AgriSAM3 > AgriSAM3** as shown in the following image:
+
+<br />
+
+<p align="center">
+  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_1.jpg">
+</p>
+
+<br />
+
+> The function is very simple to use. As highlighted in the image below, follow these steps:
+
+1. In the QGIS Layers panel, ensure you have loaded both your RGB raster and Plot Grid shapefile.
+2. Select your input RGB raster from the dropdown menu.
+3. Select your Plot Grid layer from the dropdown menu.
+4. Load your SAM3 model (.pkl file) by clicking the "..." button and navigating to the model location.
+5. In the "Positive prompts" field, enter "plants" to detect vegetation.
+6. In the "Negative prompts" field, enter "soil" to exclude soil areas.
+7. Set the Binary threshold value to 0.200000 (this can be adjusted based on your needs).
+8. Click the "Run" button to execute the segmentation process.
+
+<br />
+
+<p align="center">
+  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_2.jpg">
+</p>
+
+<br />
+
+> The tool will generate three output files:
+
+* An overlay raster
+* A positive mask raster
+* A negative mask raster
+
+<br />
+
+**Each output will automatically open in QGIS once the process is complete, as indicated by the checked boxes in the interface.**
+
+<br />
+
+<p align="center">
+  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_3.jpg">
+</p>
+
+<br />
+
 ## Performance Tracking
 * **Downloads:** This plugin tracks cumulative downloads via the [QGIS Plugin Repository](https://plugins.qgis.org/).
 * **Stars:** If you find this tool useful, please click the ⭐ **Star** button at the top of this GitHub page!
