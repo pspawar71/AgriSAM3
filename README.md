@@ -201,6 +201,56 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 <br />
 
+### Combining Segmentation Strategies
+
+<br />
+
+> Users can combine multiple strategies and prompts to achieve precise image segmentation. The segmentation output is directly influenced by the prompt information provided.
+
+**Example Workflow:**
+
+> In the example below, a two-step prompting approach was used:
+
+**Step 1:** Soil Removal
+
+> The first prompt was designed to differentiate "plants" (positive) from "soil" (negative). The resulting positive mask was applied to segment the image and remove soil pixels with the [**`fieldMask`**](https://github.com/pspawar71/FIELDimageR-QGIS?tab=readme-ov-file#p6) function from the [**FIELDimageR-QGIS**](https://github.com/pspawar71/FIELDimageR-QGIS) plugin with the following parameters:
+
+<br />
+
+1. index_layer =  "Positive mask raster"
+2. mask_layer_name = "Band 1"
+3. mask_crop_values = "250"
+
+<br />
+
+> This sequential approach ensures that unwanted background elements (soil) are removed before further analysis, improving the accuracy of plant segmentation as highlighted in the image below:
+
+<br />
+
+<p align="center">
+  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_4.jpg">
+</p>
+
+<br />
+
+**Step 2:** Weeds Removal
+
+> The second prompt was designed to differentiate "sow plants in line" (positive) from "weeds" (negative). The resulting positive mask was applied to segment the previus seguimented image from step-1 to remove weed pixels with the same parameters and function [**`fieldMask`**](https://github.com/pspawar71/FIELDimageR-QGIS?tab=readme-ov-file#p6):
+
+<br />
+
+1. index_layer =  "Positive mask raster"
+2. mask_layer_name = "Band 1"
+3. mask_crop_values = "250"
+  
+<br />
+
+<p align="center">
+  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_5.jpg">
+</p>
+
+<br />
+
 ## Performance Tracking
 * **Downloads:** This plugin tracks cumulative downloads via the [QGIS Plugin Repository](https://plugins.qgis.org/).
 * **Stars:** If you find this tool useful, please click the ⭐ **Star** button at the top of this GitHub page!
