@@ -1,12 +1,35 @@
 # AgriSAM3
 UAV RGB canopy segmentation pipeline using the SAM‑3 model for plot-level crop analysis. Performs zero-shot segmentation of crop canopies, generates plot masks, and exports ready-to-analyze rasters for high-throughput field phenotyping workflows.
 
-This pipeline **requires** the SAM‑3 model. Please see the installation requirements of SAM‑3 on the official repository: https://github.com/facebookresearch/sam3
+<div id="menu" />
+
+<br />
+
+---------------------------------------------
+
+## Resources
+  
+[Installation](#instal)
+
+[How to Use](#use)
+
+[Combining Segmentation Strategies](#seg)
+
+[Contact](#contact)
+
+<div id="instal" />
+
+---------------------------------------------
+
+
 ## Prerequisites
 
+- This pipeline **requires** the SAM‑3 model. Please see the installation requirements of SAM‑3 on the official repository: https://github.com/facebookresearch/sam3
 - Python 3.12 or higher  
 - PyTorch 2.7 or higher  
 - CUDA-compatible GPU with CUDA 12.6 or higher  
+
+<br />
 
 ## Getting Started
 
@@ -14,6 +37,7 @@ This pipeline **requires** the SAM‑3 model. Please see the installation requir
 2. After your access is approved, authenticate with Hugging Face following the steps in their documentation (for example, by running `hf auth login` after generating an access token).  
 3. If you prefer not to use Git, download the ZIP of the official SAM‑3 repository from GitHub (Code → Download ZIP), unzip it, then move the inner extracted folder so there is only a single directory level and rename that folder to `sam3`. Use this `sam3` directory as the project root when running the installation command (pip install -e .) in OSGeo4W shell as explain in following steps.
 
+<br />
    
 ## QGIS and SAM‑3 Installation (OSGeo4W Shell, Windows)
 
@@ -31,7 +55,7 @@ After this, you should see:
 - A **QGIS Desktop** shortcut in the Start menu.
 - An **OSGeo4W Shell** (or **QGIS Shell**) shortcut in the Start menu.
 
----
+<br />
 
 ### 2. Install PyTorch and SAM‑3 in the QGIS (OSGeo4W) environment
 
@@ -48,6 +72,8 @@ After this, you should see:
 4. Install SAM‑3 into the QGIS Python environment:
    ```bat
    pip install -e .
+
+<br />
 
 ### 3. Test the installation in the OSGeo4W shell
 
@@ -87,26 +113,32 @@ After this, you should see:
    #Exit Python:
    exit()
 
-# AgriSAM3 in QGIS
+<br />
+
+## AgriSAM3 in QGIS
 
 AgriSAM3 is a QGIS Processing plugin designed for high-precision agricultural segmentation using the **SAM3 (Segment Anything Model 3)** architecture. It allows users to perform field-based analysis by defining separate **Positive** and **Negative** prompts to refine vegetation or feature masks.
 
-## Features
+<br />
+
+### Features
 * **Dual-Prompt Logic:** Separate fields for "Positive" (what to keep) and "Negative" (what to subtract).
 * **Three Outputs:** Generates a Final Positive Mask, a Negative Mask, and a Colorful Overlay.
 
----
+<br />
 
-## Installation
+### Installation
 
 Follow these steps to install the plugin manually into QGIS:
 
-### 1. Download the Plugin
+#### 1. Download the Plugin
 * Scroll to the top of this GitHub page.
 * Click the green **Code** button and select **Download ZIP**.
 * **Important:** Keep the file as a `.zip`. Do not extract it.
 
-### 2. Install in QGIS
+<br />
+
+#### 2. Install in QGIS
 * Launch **QGIS** (Version 3.0 or higher).
 * Go to the top menu and select **Plugins** > **Manage and Install Plugins...**
 * In the sidebar of the window, click on the **Install from ZIP** tab.
@@ -114,14 +146,16 @@ Follow these steps to install the plugin manually into QGIS:
 * Click **Install Plugin**.
 * *Note: If you see a security warning, click "Yes" to proceed.*
 
-### 3. Verify Installation
+<br />
+
+#### 3. Verify Installation
 * Open your **Processing Toolbox** (Ctrl+Alt+T).
 * Look for the **AgriSAM3**.
 * Double-click **AgriSAM3** to start.
 
----
+<br />
 
-## Prerequisites & Dependencies
+### Prerequisites & Dependencies
 
 This plugin requires specific AI libraries that are not bundled with standard QGIS. To ensure the plugin runs, follow these steps:
 
@@ -133,7 +167,14 @@ This plugin requires specific AI libraries that are not bundled with standard QG
     ```
 3.  Ensure you have your **SAM3 model file (.pkl)** ready for the model input parameter.
 
----
+
+<br />
+
+[Menu](#menu)
+
+<div id="use" />
+
+---------------------------------------------
 
 ## How to Use
 
@@ -145,7 +186,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 | **Negative Prompt**| Keywords for what to remove | `soil, bare ground` |
 | **Threshold** | Confidence level (0.0 to 1.0) | `0.2` |
 
----
+<br />
 
 ## Tutorial dataset
 * You can download the UAV RGB dataset from Hugging Face [here](https://huggingface.co/datasets/pspawar71/SOYBEAN_UAV_RGB/resolve/main/072425FAY_A1A_DIV.tif)
@@ -201,7 +242,13 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 <br />
 
-### Combining Segmentation Strategies
+[Menu](#menu)
+
+<div id="seg" />
+
+---------------------------------------------
+
+## Combining Segmentation Strategies
 
 <br />
 
@@ -251,6 +298,12 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 <br />
 
+[Menu](#menu)
+
+<div id="contact" />
+
+---------------------------------------------
+
 ## Performance Tracking
 * **Downloads:** This plugin tracks cumulative downloads via the [QGIS Plugin Repository](https://plugins.qgis.org/).
 * **Stars:** If you find this tool useful, please click the ⭐ **Star** button at the top of this GitHub page!
@@ -260,3 +313,6 @@ This project is licensed under the **GPLv2** - see the `LICENSE` file for detail
 
 ## Support
 For bugs or feature requests, please open an issue in the [Bug Tracker](https://github.com/pspawar71/AgriSAM3/issues).
+
+[Menu](#menu)
+
