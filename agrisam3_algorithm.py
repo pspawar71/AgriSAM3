@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 QGIS Processing: SAM3
-POSITIVE-ONLY - 2 RASTER OUTPUTS + CSV SUMMARY (NO GPKG)
+POSITIVE-ONLY - 2 RASTER OUTPUTS + CSV SUMMARY 
 """
 
 import os
@@ -136,13 +136,13 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
         • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
         • <b>Positive Prompts</b> - `plants,vegetations` (comma = OR)<br/>
-        • <b>Threshold</b> - 0.0-1.0 (default: 0.5)<br/>
+        • <b>Threshold</b> - 0.0-1.0 (default: 0.3)<br/>
         <b>OUTPUTS:</b><br/>
         • <b>positive_mask.tif</b> - Pure 0/255 binary mask<br/>
         • <b>overlay.tif</b> - Colored segmentation visualization<br/>
         • <b>summary.csv</b> - Per-plot statistics (CSV only, no GPKG)<br/>
         <b>FEATURES:</b><br/>
-        ✅ <b>HARDBINARY</b> 0/255 output<br/>
+        ✅ <b>BINARY</b> 0/1 output<br/>
         ✅ <b>GPU Accelerated</b> (CUDA/FP16)<br/>
         ✅ <b>Multi-prompt</b> union (plants OR leaves)<br/>
         ✅ <b>Selected polygons</b> support"""
@@ -154,8 +154,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Positive mask raster'))
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_OVER, 'Overlay raster'))
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
-        self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts (comma=OR)', defaultValue='plants,leaves'))
-        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
+        self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts', defaultValue='plants,leaves'))
+        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.3))
         # Let the user pick an exact CSV file path (custom folder + filename)
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT_CSV, 'Summary CSV file', fileFilter='CSV files (*.csv)'))
 
@@ -212,10 +212,10 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
         use_fp16 = (device.type == 'cuda')
         inference_dtype = torch.float16 if use_fp16 else torch.float32
-        feedback.pushInfo(f'⚡ Precision: {"FP16" if use_fp16 else "FP32"}')
+        feedback.pushInfo(f'Precision: {"FP16" if use_fp16 else "FP32"}')
 
         positive_prompts = [p.strip() for p in positive_prompt.split(',') if p.strip()]
-        feedback.pushInfo(f'📝 Positive prompts: {positive_prompts}')
+        feedback.pushInfo(f'Positive prompts: {positive_prompts}')
 
         results = []
         stats = {'total': 0, 'success': 0, 'zero_masks': 0, 'total_masks': 0}
@@ -362,7 +362,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                     feedback.pushInfo(f'Polygon {feat_id}: {n_pos_masks} pos masks, score {mean_score:.4f}')
 
-                    # ✅ HARDBINARY FIX: Pure 0/1
+                    # ✅ BINARY FIX: Pure 0/1
                     final_pos_binary = (pos_union > 0).astype(np.float32) 
 
                     feedback.pushInfo(
@@ -455,4 +455,5 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             self.OUTPUT_OVER: out_over,
             self.OUTPUT_CSV: out_csv,
         }
+
 
