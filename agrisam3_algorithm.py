@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-QGIS Processing: SAM3 (SEPARATE POS/NEG + NEG MASK OUTPUT)
-SIMPLIFIED STYLE - POSITIVE + NEGATIVE PROMPTS + 3 OUTPUTS 
-+ ✅ SEPARATE text fields: Positive | Negative  
-+ ✅ POSITIVE MASK + NEGATIVE MASK + OVERLAY
+QGIS Processing: SAM3
+SIMPLIFIED STYLE - POSITIVE + 2 OUTPUTS 
++ ✅ SEPARATE text fields: Positive  
++ ✅ 
 + ✅ Comma = OR within positive/negative
 """
 
@@ -76,7 +76,7 @@ def _move_obj_to_device(obj, device):
         except: pass
 
 # --------------------------- Algorithm -----------------------------------
-class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
+class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     INPUT_RASTER = 'INPUT_RASTER'
     INPUT_POLY = 'INPUT_POLY'
     ONLY_SELECTED = 'ONLY_SELECTED'
@@ -105,7 +105,7 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
         return 'sam3_polygon_positive_only'
 
     def displayName(self):
-        return 'AgriSAM3'
+        return 'AgriSAM3 - Positive Only'
 
     def group(self):
         return 'AgriSAM3'
@@ -115,9 +115,10 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
 
     def shortHelpString(self):
         return (
-            "SAM3: POSITIVE MASK + OVERLAY\n\n"
-            "✅ POSITIVE: plants,leaves\n"
-            "✅ Outputs: positive_mask.tif|overlay.tif"
+            "SAM3: POSITIVE MASK + OVERLAY\\n\\n"
+            "✅ POSITIVE: plants,leaves\\n"
+            "✅ Outputs: positive_mask.tif|overlay.tif\\n"
+            "✅ HARDBINARY: Pure 0/255 values!"
         )
 
     def initAlgorithm(self, config=None):
@@ -127,12 +128,13 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Positive mask raster'))
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_OVER, 'Overlay raster'))
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
-        self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts', defaultValue='plants'))
-        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.2))
+        self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts (comma=OR)', defaultValue='plants,leaves'))
+        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
 
     def processAlgorithm(self, parameters, context, feedback):
         if sam3 is None:
-            raise RuntimeError("The 'sam3' library is missing. Install it in QGIS Python.")
+            feedback.pushError("❌ 'sam3' library missing. Install via OSGeo4W/QGIS Python.")
+            return {}
 
         input_raster = self.parameterAsRasterLayer(parameters, self.INPUT_RASTER, context)
         poly_layer = self.parameterAsVectorLayer(parameters, self.INPUT_POLY, context)
@@ -143,104 +145,269 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
         threshold = self.parameterAsDouble(parameters, self.THRESHOLD, context)
         only_selected = self.parameterAsBool(parameters, self.ONLY_SELECTED, context)
 
-        feedback.pushInfo(f'Loading YOUR SAM3 model: {model_pkl}')
-        with open(model_pkl, 'rb') as f:
-            model = pickle.load(f)
+        if not input_raster or not poly_layer:
+            feedback.pushError('❌ Missing raster or polygons')
+            return {}
+        if not os.path.exists(model_pkl):
+            feedback.pushError(f'❌ Model missing: {model_pkl}')
+            return {}
+
+        feedback.pushInfo(f'🚀 Loading YOUR SAM3 model: {model_pkl}')
+        try:
+            with open(model_pkl, 'rb') as f:
+                model = pickle.load(f)
+        except Exception as e:
+            feedback.pushError(f'❌ Model load failed: {str(e)[:100]}')
+            return {}
 
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        feedback.pushInfo(f'🎯 Using device: {device}')
+
         model.to(device).eval()
         processor = Sam3Processor(model, confidence_threshold=threshold)
         _move_obj_to_device(processor, device)
+        feedback.pushInfo('✅ Processor ready')
 
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
+        try:
+            torch.backends.cudnn.benchmark = True
+            torch.set_float32_matmul_precision('high')
+        except:
+            pass
+
         use_fp16 = (device.type == 'cuda')
         inference_dtype = torch.float16 if use_fp16 else torch.float32
+        feedback.pushInfo(f'⚡ Precision: {"FP16" if use_fp16 else "FP32"}')
 
         positive_prompts = [p.strip() for p in positive_prompt.split(',') if p.strip()]
-        negative_prompts = [n.strip() for n in negative_prompt.split(',') if n.strip()]
+        feedback.pushInfo(f'📝 Positive prompts: {positive_prompts}')
+
+        results = []
+        stats = {'total': 0, 'success': 0, 'zero_masks': 0, 'total_masks': 0}
 
         with rasterio.open(input_raster.source()) as src:
             width, height = src.width, src.height
-            profile, transform = src.profile.copy(), src.transform
-            global_mask = np.zeros((height, width), dtype=np.uint8)
-            global_neg_mask = np.zeros((height, width), dtype=np.uint8)
-            global_over = np.zeros((height, width, 3), dtype=np.uint8)
+            profile = src.profile.copy()
+            transform = src.transform
 
-            feats_iter = poly_layer.getSelectedFeatures() if only_selected else poly_layer.getFeatures()
-            total_feats = poly_layer.selectedFeatureCount() if only_selected else poly_layer.featureCount()
+            # GLOBAL ARRAYS - INITIALIZED TO 0
+            global_mask = np.zeros((height, width), dtype=np.uint8)    # Positive final (0/255)
+            global_over = np.zeros((height, width, 3), dtype=np.uint8) # Overlay RGB
 
-            results = []
-            stats = {'total': 0, 'success': 0, 'zero_masks': 0, 'total_masks': 0}
+            # Choose feature iterator: all vs selected
+            if only_selected:
+                selected_ids = poly_layer.selectedFeatureIds()
+                if not selected_ids:
+                    feedback.pushInfo('No selected polygons; nothing to process.')
+                    return {}
+                feats_iter = poly_layer.getFeatures(selected_ids)
+                total_feats = len(selected_ids)
+                feedback.pushInfo(f'✅ Processing {total_feats} SELECTED polygons → PURE 0/255')
+            else:
+                feats_iter = poly_layer.getFeatures()
+                total_feats = poly_layer.featureCount()
+                feedback.pushInfo(f'✅ Processing {total_feats} ALL polygons → PURE 0/255')
 
             for idx, feat in enumerate(feats_iter):
-                if feedback.isCanceled(): break
+                if feedback.isCanceled():
+                    feedback.pushInfo('🛑 Processing cancelled by user')
+                    break
                 feedback.setProgress(int((idx / total_feats) * 100))
-                
-                geom = feat.geometry()
-                if not geom or geom.isEmpty(): continue
-                bbox = geom.boundingBox()
-                c1, r1 = ~transform * (bbox.xMinimum(), bbox.yMaximum())
-                c2, r2 = ~transform * (bbox.xMaximum(), bbox.yMinimum())
-                c1, r1, c2, r2 = max(0, int(c1)), max(0, int(r1)), min(width, int(c2)), min(height, int(r2))
-                
-                if c2 <= c1 or r2 <= r1: continue
-                window = Window(c1, r1, c2 - c1, r2 - r1)
-                tile_data = src.read(window=window, boundless=True, fill_value=0)
-                rgb_tile = np.transpose(np.clip(tile_data[:3], 0, 255), (1, 2, 0)).astype(np.uint8)
-                tile_img = Image.fromarray(rgb_tile)
 
-                positive_masks, negative_masks, all_scores = [], [], []
+                feat_id = feat.id()
+                stats['total'] += 1
 
-                with torch.inference_mode():
-                    state = processor.set_image(tile_img)
-                    for p in positive_prompts:
-                        with torch.autocast(device_type=device.type, dtype=inference_dtype, enabled=use_fp16):
-                            out = processor.set_text_prompt(state=state, prompt=p)
-                        if out.get('masks') is not None:
-                            m = out['masks'].cpu().numpy().squeeze(1)
-                            positive_masks.append(m)
-                            if out.get('scores') is not None: all_scores.extend(out['scores'].cpu().numpy().tolist())
-                    
-                    for n in negative_prompts:
-                        with torch.autocast(device_type=device.type, dtype=inference_dtype, enabled=use_fp16):
-                            out = processor.set_text_prompt(state=state, prompt=n)
-                        if out.get('masks') is not None: negative_masks.append(out['masks'].cpu().numpy().squeeze(1))
+                try:
+                    geom = feat.geometry()
+                    if not geom or geom.isEmpty():
+                        feedback.pushInfo(f'Skipped polygon {feat_id}: Empty geometry')
+                        continue
 
-                if not positive_masks:
-                    stats['zero_masks'] += 1
+                    bbox = geom.boundingBox()
+                    col_min_f, row_min_f = ~transform * (bbox.xMinimum(), bbox.yMaximum())
+                    col_max_f, row_max_f = ~transform * (bbox.xMaximum(), bbox.yMinimum())
+
+                    col_min = max(0, int(np.floor(col_min_f)))
+                    row_min = max(0, int(np.floor(row_min_f)))
+                    col_max = min(width, int(np.ceil(col_max_f)))
+                    row_max = min(height, int(np.ceil(row_max_f)))
+
+                    w, h = col_max - col_min, row_max - row_min
+                    if w <= 0 or h <= 0:
+                        feedback.pushInfo(f'Skipped polygon {feat_id}: Invalid bbox')
+                        continue
+
+                    feedback.pushInfo(
+                        f'Polygon {idx+1}/{total_feats} (ID:{feat_id}) - Tile: {w}x{h}px'
+                    )
+
+                    window = Window(col_min, row_min, w, h)
+                    tile_data = src.read(window=window, boundless=True, fill_value=0)
+
+                    if tile_data.shape[0] >= 3:
+                        rgb = np.clip(tile_data[:3], 0, 255).astype(np.uint8)
+                    else:
+                        rgb = np.repeat(
+                            np.clip(tile_data[0:1], 0, 255).astype(np.uint8),
+                            3,
+                            axis=0,
+                        )
+
+                    rgb_tile = np.transpose(rgb, (1, 2, 0))
+                    tile_img = Image.fromarray(rgb_tile)
+
+                    positive_masks = []
+                    all_scores = []
+
+                    with torch.inference_mode():
+                        state = processor.set_image(tile_img)
+
+                        # POSITIVE PROMPTS
+                        for p in positive_prompts:
+                            if feedback.isCanceled():
+                                raise KeyboardInterrupt
+                            feedback.pushInfo(f'  [+] "{p}"')
+
+                            with torch.autocast(
+                                device_type='cuda',
+                                dtype=inference_dtype,
+                                enabled=(device.type == 'cuda'),
+                            ):
+                                out = processor.set_text_prompt(state=state, prompt=p)
+
+                            masks = out.get('masks')
+                            if masks is not None:
+                                if torch.is_tensor(masks):
+                                    masks_np = masks.detach().cpu().numpy()
+                                    if masks_np.ndim == 4:
+                                        masks_np = masks_np.squeeze(1)
+                                else:
+                                    masks_np = np.array(masks)
+
+                                if len(masks_np) > 0:
+                                    positive_masks.append(masks_np)
+                                    feedback.pushInfo(
+                                        f'    Detected {len(masks_np)} positive mask(s)'
+                                    )
+
+                            scores = out.get('scores')
+                            if scores is not None:
+                                if torch.is_tensor(scores):
+                                    scores = scores.detach().cpu().numpy()
+                                all_scores.extend(list(scores))
+
+                    # COMPUTE FINAL POSITIVE MASK
+                    if not positive_masks:
+                        stats['zero_masks'] += 1
+                        feedback.pushInfo(f'Polygon {feat_id}: No positive masks')
+                        results.append({
+                            'polygon': feat_id,
+                            'pos_masks': 0,
+                            'score': 'none',
+                        })
+                        continue
+
+                    pos_masks = np.concatenate(positive_masks, axis=0)
+                    pos_union = (pos_masks > threshold).any(axis=0).astype(np.uint8)
+
+                    n_pos_masks = pos_masks.shape[0]
+                    mean_score = float(np.mean(all_scores)) if all_scores else float('nan')
+                    stats['success'] += 1
+                    stats['total_masks'] += n_pos_masks
+
+                    feedback.pushInfo(
+                        f'Polygon {feat_id}: {n_pos_masks} pos masks, score {mean_score:.4f}'
+                    )
+
+                    # ✅ HARDBINARY FIX: Pure 0/255
+                    final_pos_binary = (pos_union > 0).astype(np.uint8) * 255  # 0→0, 1→255 ONLY
+
+                    feedback.pushInfo(
+                        f'  Pixels→ Pos:{pos_union.sum()}, '
+                        f'Binary→ PosMax:{final_pos_binary.max()}'
+                    )
+
+                    # ✅ MAXIMUM MERGING
+                    row_slice = slice(row_min, row_max)
+                    col_slice = slice(col_min, col_max)
+
+                    global_mask[row_slice, col_slice] = np.maximum(
+                        global_mask[row_slice, col_slice],
+                        final_pos_binary
+                    )
+
+                    # OVERLAY (positive masks with colors)
+                    overlay_tile = rgb_tile.copy().astype(np.float32)
+                    cmap = plt.get_cmap("tab20").resampled(max(n_pos_masks, 4))
+                    for i in range(n_pos_masks):
+                        mask_display = pos_masks[i] > threshold
+                        overlay_tile[mask_display] = (
+                            0.6 * overlay_tile[mask_display] +
+                            0.4 * np.array(cmap(i)[:3]) * 255
+                        )
+                    global_over[row_slice, col_slice] = np.maximum(
+                        global_over[row_slice, col_slice],
+                        overlay_tile.astype(np.uint8)
+                    )
+
+                    results.append({
+                        'polygon': feat_id,
+                        'pos_masks': n_pos_masks,
+                        'score': round(mean_score, 4),
+                    })
+
+                except KeyboardInterrupt:
+                    feedback.pushInfo('🛑 Cancelled safely')
+                    break
+                except Exception as e:
+                    feedback.pushInfo(f'❌ Polygon {feat_id}: {str(e)[:100]}')
                     continue
 
-                pos_union = (np.concatenate(positive_masks, 0) > threshold).any(0).astype(np.uint8)
-                neg_union = (np.concatenate(negative_masks, 0) > threshold).any(0).astype(np.uint8) if negative_masks else np.zeros_like(pos_union)
-                final_pos = pos_union * (1 - neg_union)
+            feedback.pushInfo('=' * 60)
+            feedback.pushInfo('Processing Summary (Positive Only):')
+            feedback.pushInfo(f'Total polygons: {stats["total"]}')
+            feedback.pushInfo(f'Successful: {stats["success"]}')
+            feedback.pushInfo(f'No positive masks: {stats["zero_masks"]}')
+            feedback.pushInfo(f'Total positive detections: {stats["total_masks"]}')
 
-                global_mask[r1:r2, c1:c2] = np.maximum(global_mask[r1:r2, c1:c2], final_pos * 255)
-                global_neg_mask[r1:r2, c1:c2] = np.maximum(global_neg_mask[r1:r2, c1:c2], neg_union * 255)
+            feedback.pushInfo('💾 Saving outputs with PURE 0/255 binary values...')
 
-                # Overlay logic
-                overlay_tile = rgb_tile.copy().astype(np.float32)
-                cmap = plt.get_cmap("tab20")
-                combined_pos = np.concatenate(positive_masks, 0)
-                for i in range(len(combined_pos)):
-                    m_disp = combined_pos[i] > threshold
-                    overlay_tile[m_disp] = 0.6 * overlay_tile[m_disp] + 0.4 * np.array(cmap(i % 20)[:3]) * 255
-                global_over[r1:r2, c1:c2] = np.maximum(global_over[r1:r2, c1:c2], overlay_tile.astype(np.uint8))
-
-                stats['success'] += 1
-                results.append({'polygon': feat.id(), 'pos_masks': len(combined_pos), 'score': np.mean(all_scores) if all_scores else 0})
-
-            # Save Files
+            # POSITIVE MASK (0 or 255 only)
             mask_profile = profile.copy()
-            mask_profile.update(count=1, dtype='uint8', nodata=0)
-            with rasterio.open(out_mask, 'w', **mask_profile) as dst: dst.write(global_mask, 1)
-            with rasterio.open(out_neg_mask, 'w', **mask_profile) as dst: dst.write(global_neg_mask, 1)
+            mask_profile.update({
+                'count': 1,
+                'dtype': 'uint8',
+                'nodata': 0
+            })
+            with rasterio.open(out_mask, 'w', **mask_profile) as dst:
+                dst.write(global_mask, 1)
+            feedback.pushInfo(f'✅ Positive mask (0/255): {out_mask}')
+
+            # OVERLAY RGB (0-255 per channel)
             over_profile = profile.copy()
-            over_profile.update(count=3, dtype='uint8', nodata=0)
-            with rasterio.open(out_over, 'w', **over_profile) as dst: dst.write(np.transpose(global_over, (2, 0, 1)))
+            over_profile.update({
+                'count': 3,
+                'dtype': 'uint8',
+                'nodata': 0
+            })
+            with rasterio.open(out_over, 'w', **over_profile) as dst:
+                dst.write(np.transpose(global_over, (2, 0, 1)))
+            feedback.pushInfo(f'✅ Overlay RGB: {out_over}')
 
+            # CSV SUMMARY
+            csv_path = os.path.join(os.path.dirname(out_mask), 'detailed_summary.csv')
+            with open(csv_path, 'w', newline='', encoding='utf-8') as f:
+                writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
+                writer.writeheader()
+                writer.writerows(results)
 
-        return {self.OUTPUT_MASK: out_mask, self.OUTPUT_NEG_MASK: out_neg_mask, self.OUTPUT_OVER: out_over}
+            feedback.pushInfo('🎉 COMPLETE! Positive mask uses PURE 0/255 binary logic')
+            feedback.pushInfo(f'📊 Summary CSV: {csv_path}')
+
+        return {
+            self.OUTPUT_MASK: out_mask,
+            self.OUTPUT_OVER: out_over,
+        }
+
 
 
 
