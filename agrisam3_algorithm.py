@@ -362,8 +362,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                     feedback.pushInfo(f'Polygon {feat_id}: {n_pos_masks} pos masks, score {mean_score:.4f}')
 
-                    # ✅ HARDBINARY FIX: Pure 0/255
-                    final_pos_binary = (pos_union > 0).astype(np.uint8) * 255  # 0→0, 1→255 ONLY
+                    # ✅ HARDBINARY FIX: Pure 0/1
+                    final_pos_binary = (pos_union > 0).astype(np.float32) 
 
                     feedback.pushInfo(
                         f'  Pixels→ Pos:{int(pos_union.sum())}, '
@@ -415,16 +415,16 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
             feedback.pushInfo('Saving outputs with PURE 0/255 binary values...')
 
-            # POSITIVE MASK (0 or 255 only)
+            # POSITIVE MASK (0 or 1 only)
             mask_profile = profile.copy()
             mask_profile.update({
                 'count': 1,
-                'dtype': 'uint8',
+                'dtype': 'float32',
                 'nodata': 0
             })
             with rasterio.open(out_mask, 'w', **mask_profile) as dst:
-                dst.write(global_mask, 1)
-            feedback.pushInfo(f'✅ Positive mask (0/255): {out_mask}')
+                dst.write(global_mask.astype('float32'), 1)
+            feedback.pushInfo(f'✅ Positive mask (0/1): {out_mask}')
 
             # OVERLAY RGB (0-255 per channel)
             over_profile = profile.copy()
@@ -455,3 +455,4 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             self.OUTPUT_OVER: out_over,
             self.OUTPUT_CSV: out_csv,
         }
+
