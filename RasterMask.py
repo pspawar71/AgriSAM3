@@ -35,7 +35,7 @@ class RasterMaskMultiBand(QgsProcessingAlgorithm):
         return 'raster_mask_multiband'
 
     def displayName(self):
-        return self.tr('Raster Mask (Multi‑band)')
+        return self.tr('Raster Mask')
 
     def group(self):
         return 'AgriSAM3'
@@ -45,7 +45,7 @@ class RasterMaskMultiBand(QgsProcessingAlgorithm):
 
     def shortHelpString(self):
         return self.tr(
-            "<h3>AgriSAM3 – Raster Mask (Multi‑band)</h3>"
+            "<h3>AgriSAM3 – Raster Mask</h3>"
             "<p>Applies a single‑band mask to a multi‑band mosaic. Pixels where "
             "<code>mask == value</code> are retained in all bands; other pixels are set to NaN (float32).</p>"
             "<b>Inputs:</b><br/>"
@@ -186,3 +186,4 @@ class RasterMaskMultiBand(QgsProcessingAlgorithm):
         feedback.pushInfo(f"   {num_bands} bands masked where mask == {mask_value}")
 
         return {self.OUTPUT: out_path}
+
