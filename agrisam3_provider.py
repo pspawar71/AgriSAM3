@@ -3,10 +3,11 @@ import os
 from qgis.core import QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
 from .agrisam3_algorithm import SAM3PolygonPositiveOnly
-
+from .RasterMask import RasterMaskMultiBand
 class AgriSAM3Provider(QgsProcessingProvider):
     def loadAlgorithms(self):
         self.addAlgorithm(SAM3PolygonPositiveOnly())
+        self.addAlgorithm(RasterMaskMultiBand())
 
     def id(self):
         return 'agrisam3'
@@ -21,5 +22,6 @@ class AgriSAM3Provider(QgsProcessingProvider):
             return QIcon(icon_path)
 
         return QgsProcessingProvider.icon(self)
+
 
 
