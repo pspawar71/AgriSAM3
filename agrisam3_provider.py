@@ -2,11 +2,11 @@
 import os
 from qgis.core import QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
-from .agrisam3_algorithm import SAM3PolygonSeparatePrompts
+from .agrisam3_algorithm import SAM3PolygonPositiveOnly
 
 class AgriSAM3Provider(QgsProcessingProvider):
     def loadAlgorithms(self):
-        self.addAlgorithm(SAM3PolygonSeparatePrompts())
+        self.addAlgorithm(SAM3PolygonPositiveOnly())
 
     def id(self):
         return 'agrisam3'
@@ -19,4 +19,5 @@ class AgriSAM3Provider(QgsProcessingProvider):
         icon_path = os.path.join(os.path.dirname(__file__), 'icon.png')
         if os.path.exists(icon_path):
             return QIcon(icon_path)
+
         return QgsProcessingProvider.icon(self)
