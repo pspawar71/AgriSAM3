@@ -115,11 +115,9 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
 
     def shortHelpString(self):
         return (
-            "SAM3: POSITIVE MASK + NEGATIVE MASK + OVERLAY\n\n"
+            "SAM3: POSITIVE MASK + OVERLAY\n\n"
             "✅ POSITIVE: plants,leaves\n"
-            "✅ NEGATIVE: soil,shadows,bare ground\n"
-            "✅ Outputs: positive_mask.tif | negative_mask.tif | overlay.tif\n\n"
-            "Final positive = POSITIVE minus NEGATIVE"
+            "✅ Outputs: positive_mask.tif|overlay.tif"
         )
 
     def initAlgorithm(self, config=None):
@@ -127,11 +125,9 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterVectorLayer(self.INPUT_POLY, 'Plot polygons'))
         self.addParameter(QgsProcessingParameterBoolean(self.ONLY_SELECTED, 'Use only selected polygons', defaultValue=False))
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Positive mask raster'))
-        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_NEG_MASK, 'Negative mask raster'))
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_OVER, 'Overlay raster'))
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts', defaultValue='plants'))
-        self.addParameter(QgsProcessingParameterString(self.NEGATIVE_PROMPT, 'Negative prompts (subtract)', defaultValue='soil'))
         self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.2))
 
     def processAlgorithm(self, parameters, context, feedback):
@@ -247,4 +243,5 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
 
 
         return {self.OUTPUT_MASK: out_mask, self.OUTPUT_NEG_MASK: out_neg_mask, self.OUTPUT_OVER: out_over}
+
 
