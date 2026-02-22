@@ -111,34 +111,31 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return 'AgriSAM3'
 
     def shortHelpString(self):
-    return """<h3>🌱 AgriSAM3 - SAM3 Plant Segmentation</h3>
+        return """<h3> AgriSAM3 - SAM3 Plant Segmentation</h3>
 
-<b>INPUTS:</b><br/>
-• <b>RGB Raster</b> - GeoTIFF orthomosaic<br/>
-• <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
-• <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
-• <b>Positive Prompts</b> - `plants,leaves` <br/>
-• <b>Threshold</b> - 0.0-1.0 (default: 0.5)
+        <b>INPUTS:</b><br/>
+        • <b>RGB Raster</b> - GeoTIFF orthomosaic<br/>
+        • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
+        • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
+        • <b>Positive Prompts</b> - `plants,leaves,soybean` (comma = OR)<br/>
+        • <b>Threshold</b> - 0.0-1.0 (default: 0.5)
 
-<b>OUTPUTS:</b><br/>
-• <b>positive_mask.tif</b> - Pure 0/255 binary mask<br/>
-• <b>overlay.tif</b> - Colored segmentation visualization<br/>
-• <b>detailed_summary.csv</b> - Per-plot statistics
+        <b>OUTPUTS:</b><br/>
+        • <b>positive_mask.tif</b> - Pure 0/255 binary mask<br/>
+        • <b>overlay.tif</b> - Colored segmentation visualization<br/>
+        • <b>detailed_summary.csv</b> - Per-plot statistics
 
-<b>FEATURES:</b><br/>
-✅ <b>HARDBINARY</b> 0/255 output (no gradients)<br/>
-✅ <b>GPU Accelerated</b> (CUDA/FP16)<br/>
-✅ <b>Cancel Safe</b> + progress tracking<br/>
-✅ <b>Multi-prompt</b> union (plants OR leaves)<br/>
-✅ <b>Selected polygons</b> support
+        <b>FEATURES:</b><br/>
+        ✅ <b>HARDBINARY</b> 0/255 output (no gradients)<br/>
+        ✅ <b>GPU Accelerated</b> (CUDA/FP16)<br/>
+        ✅ <b>Cancel Safe</b> + progress tracking<br/>
+        ✅ <b>Multi-prompt</b> union (plants OR leaves)<br/>
+        ✅ <b>Selected polygons</b> support
 
-<b>EXAMPLE:</b><br/>
-Positive prompts: `plants,soybean,vegetation`<br/>
-→ Instant field-level canopy masks!
+        <b>EXAMPLE:</b><br/>
+        Positive prompts: `plants,vegetation`<br/>
+        → Instant field-level canopy masks!"""
 
-<b>REQUIREMENTS:</b><br/>
-• QGIS 3.28+<br/>
-• sam3 library (pip install sam3)"""
 
 
     def initAlgorithm(self, config=None):
@@ -427,6 +424,7 @@ Positive prompts: `plants,soybean,vegetation`<br/>
             self.OUTPUT_MASK: out_mask,
             self.OUTPUT_OVER: out_over,
         }
+
 
 
 
