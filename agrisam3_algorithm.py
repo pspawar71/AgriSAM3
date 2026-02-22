@@ -96,13 +96,13 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
         return QgsProcessingAlgorithm.icon(self)
 
     def tr(self, s):
-        return QCoreApplication.translate('SAM3PolygonSeparatePrompts', s)
+        return QCoreApplication.translate('SAM3PolygonPositiveOnly', s)
 
     def createInstance(self):
-        return SAM3PolygonSeparatePrompts()
+        return SAM3PolygonPositiveOnly()
 
     def name(self):
-        return 'sam3_polygon_separate'
+        return 'sam3_polygon_positive_only'
 
     def displayName(self):
         return 'AgriSAM3'
@@ -247,3 +247,4 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
 
 
         return {self.OUTPUT_MASK: out_mask, self.OUTPUT_NEG_MASK: out_neg_mask, self.OUTPUT_OVER: out_over}
+
