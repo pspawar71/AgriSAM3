@@ -20,5 +20,6 @@ class AgriSAM3Provider(QgsProcessingProvider):
         if os.path.exists(icon_path):
             return QIcon(icon_path)
 
-return QgsProcessingProvider.icon(self)
+        return QgsProcessingProvider.icon(self)
+
 
