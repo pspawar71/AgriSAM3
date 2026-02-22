@@ -102,7 +102,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return 'sam3_polygon_positive_only'
 
     def displayName(self):
-        return 'AgriSAM3 - Positive Only'
+        return 'AgriSAM3'
 
     def group(self):
         return 'AgriSAM3'
@@ -111,30 +111,23 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return 'AgriSAM3'
 
     def shortHelpString(self):
-        return """<h3> AgriSAM3 - SAM3 Plant Segmentation</h3>
+        return """<h3> AgriSAM3 - SAM3 Segmentation</h3>
 
         <b>INPUTS:</b><br/>
         • <b>RGB Raster</b> - GeoTIFF orthomosaic<br/>
         • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
         • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
-        • <b>Positive Prompts</b> - `plants,leaves,soybean` (comma = OR)<br/>
+        • <b>Positive Prompts</b> - `plants,vegetations` (comma = OR)<br/>
         • <b>Threshold</b> - 0.0-1.0 (default: 0.5)
-
         <b>OUTPUTS:</b><br/>
         • <b>positive_mask.tif</b> - Pure 0/255 binary mask<br/>
         • <b>overlay.tif</b> - Colored segmentation visualization<br/>
         • <b>detailed_summary.csv</b> - Per-plot statistics
-
         <b>FEATURES:</b><br/>
-        ✅ <b>HARDBINARY</b> 0/255 output (no gradients)<br/>
+        ✅ <b>HARDBINARY</b> 0/255 output<br/>
         ✅ <b>GPU Accelerated</b> (CUDA/FP16)<br/>
-        ✅ <b>Cancel Safe</b> + progress tracking<br/>
         ✅ <b>Multi-prompt</b> union (plants OR leaves)<br/>
-        ✅ <b>Selected polygons</b> support
-
-        <b>EXAMPLE:</b><br/>
-        Positive prompts: `plants,vegetation`<br/>
-        → Instant field-level canopy masks!"""
+        ✅ <b>Selected polygons</b> support"""
 
 
 
@@ -169,7 +162,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             feedback.pushError(f'❌ Model missing: {model_pkl}')
             return {}
 
-        feedback.pushInfo(f'🚀 Loading YOUR SAM3 model: {model_pkl}')
+        feedback.pushInfo(f'Loading YOUR SAM3 model: {model_pkl}')
         try:
             with open(model_pkl, 'rb') as f:
                 model = pickle.load(f)
@@ -178,7 +171,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             return {}
 
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        feedback.pushInfo(f'🎯 Using device: {device}')
+        feedback.pushInfo(f'Using device: {device}')
 
         model.to(device).eval()
         processor = Sam3Processor(model, confidence_threshold=threshold)
@@ -386,7 +379,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             feedback.pushInfo(f'No positive masks: {stats["zero_masks"]}')
             feedback.pushInfo(f'Total positive detections: {stats["total_masks"]}')
 
-            feedback.pushInfo('💾 Saving outputs with PURE 0/255 binary values...')
+            feedback.pushInfo('Saving outputs with PURE 0/255 binary values...')
 
             # POSITIVE MASK (0 or 255 only)
             mask_profile = profile.copy()
@@ -417,13 +410,14 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 writer.writeheader()
                 writer.writerows(results)
 
-            feedback.pushInfo('🎉 COMPLETE! Positive mask uses PURE 0/255 binary logic')
-            feedback.pushInfo(f'📊 Summary CSV: {csv_path}')
+            feedback.pushInfo('COMPLETE! Positive mask uses PURE 0/255 binary logic')
+            feedback.pushInfo(f'Summary CSV: {csv_path}')
 
         return {
             self.OUTPUT_MASK: out_mask,
             self.OUTPUT_OVER: out_over,
         }
+
 
 
 
