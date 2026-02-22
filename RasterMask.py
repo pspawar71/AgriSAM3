@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AgriSAM3 – Raster Mask (Multi‑band)
+Raster Mask (Multi‑band)
 Applies a single-band mask to a multi-band mosaic and outputs a masked multi-band raster.
 Pixels equal to the given mask value are kept; others are set to NaN (float32).
 """
@@ -35,7 +35,7 @@ class RasterMaskMultiBand(QgsProcessingAlgorithm):
         return 'raster_mask_multiband'
 
     def displayName(self):
-        return self.tr('AgriSAM3 – Raster Mask (Multi‑band)')
+        return self.tr('Raster Mask (Multi‑band)')
 
     def group(self):
         return 'AgriSAM3'
@@ -103,9 +103,9 @@ class RasterMaskMultiBand(QgsProcessingAlgorithm):
         except Exception:
             raise Exception(f"❌ Mask value must be numeric. Got: {mask_value_str!r}")
 
-        feedback.pushInfo(f"📊 Mosaic: {os.path.basename(mosaic_path)}")
-        feedback.pushInfo(f"📊 Mask: {os.path.basename(mask_path)}")
-        feedback.pushInfo(f"🎯 Mask value: {mask_value}")
+        feedback.pushInfo(f"Mosaic: {os.path.basename(mosaic_path)}")
+        feedback.pushInfo(f"Mask: {os.path.basename(mask_path)}")
+        feedback.pushInfo(f"Mask value: {mask_value}")
 
         # Read mosaic (all bands)
         with rasterio.open(mosaic_path) as mosaic_src:
@@ -147,7 +147,7 @@ class RasterMaskMultiBand(QgsProcessingAlgorithm):
         if mask_nodata is not None and np.isfinite(mask_nodata):
             binary_mask = np.where(np.isclose(mask_resampled, mask_nodata), 0.0, binary_mask)
 
-        feedback.pushInfo("🎭 Masking ALL bands...")
+        feedback.pushInfo("Masking ALL bands...")
         # Apply mask to all bands (vectorized)
         # Keep pixels where binary_mask==1.0; else set to NaN
         masked_data = np.where(
@@ -184,4 +184,5 @@ class RasterMaskMultiBand(QgsProcessingAlgorithm):
 
         feedback.pushInfo(f"✅ Multi‑band mask complete: {os.path.basename(out_path)}")
         feedback.pushInfo(f"   {num_bands} bands masked where mask == {mask_value}")
+
         return {self.OUTPUT: out_path}
