@@ -137,11 +137,9 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
         input_raster = self.parameterAsRasterLayer(parameters, self.INPUT_RASTER, context)
         poly_layer = self.parameterAsVectorLayer(parameters, self.INPUT_POLY, context)
         out_mask = self.parameterAsOutputLayer(parameters, self.OUTPUT_MASK, context)
-        out_neg_mask = self.parameterAsOutputLayer(parameters, self.OUTPUT_NEG_MASK, context)
         out_over = self.parameterAsOutputLayer(parameters, self.OUTPUT_OVER, context)
         model_pkl = self.parameterAsString(parameters, self.MODEL_PKL, context)
         positive_prompt = self.parameterAsString(parameters, self.POSITIVE_PROMPT, context)
-        negative_prompt = self.parameterAsString(parameters, self.NEGATIVE_PROMPT, context)
         threshold = self.parameterAsDouble(parameters, self.THRESHOLD, context)
         only_selected = self.parameterAsBool(parameters, self.ONLY_SELECTED, context)
 
@@ -243,5 +241,6 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
 
 
         return {self.OUTPUT_MASK: out_mask, self.OUTPUT_NEG_MASK: out_neg_mask, self.OUTPUT_OVER: out_over}
+
 
 
