@@ -138,7 +138,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         • <b>Positive Prompts</b> - `plants,vegetations` (comma = OR)<br/>
         • <b>Threshold</b> - 0.0-1.0 (default: 0.3)<br/>
         <b>OUTPUTS:</b><br/>
-        • <b>positive_mask.tif</b> - Pure 0/255 binary mask<br/>
+        • <b>positive_mask.tif</b> - Pure 0/1 binary mask<br/>
         • <b>overlay.tif</b> - Colored segmentation visualization<br/>
         • <b>summary.csv</b> - Per-plot statistics (CSV only, no GPKG)<br/>
         <b>FEATURES:</b><br/>
@@ -455,5 +455,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             self.OUTPUT_OVER: out_over,
             self.OUTPUT_CSV: out_csv,
         }
+
 
 
