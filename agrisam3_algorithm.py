@@ -81,11 +81,9 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
     INPUT_POLY = 'INPUT_POLY'
     ONLY_SELECTED = 'ONLY_SELECTED'
     OUTPUT_MASK = 'OUTPUT_MASK'
-    OUTPUT_NEG_MASK = 'OUTPUT_NEG_MASK'
     OUTPUT_OVER = 'OUTPUT_OVER'
     MODEL_PKL = 'MODEL_PKL'
     POSITIVE_PROMPT = 'POSITIVE_PROMPT'
-    NEGATIVE_PROMPT = 'NEGATIVE_PROMPT'
     THRESHOLD = 'THRESHOLD'
 
     def __init__(self):
@@ -246,5 +244,6 @@ class SAM3PolygonSeparatePrompts(QgsProcessingAlgorithm):
             over_profile = profile.copy()
             over_profile.update(count=3, dtype='uint8', nodata=0)
             with rasterio.open(out_over, 'w', **over_profile) as dst: dst.write(np.transpose(global_over, (2, 0, 1)))
+
 
         return {self.OUTPUT_MASK: out_mask, self.OUTPUT_NEG_MASK: out_neg_mask, self.OUTPUT_OVER: out_over}
