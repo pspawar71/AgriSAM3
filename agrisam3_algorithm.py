@@ -36,7 +36,6 @@ from qgis.core import (
     QgsProcessingParameterNumber,
     QgsProcessingParameterBoolean,
     QgsProcessingParameterVectorDestination,
-    QgsProcessing,
     QgsProcessingFeedback,
     QgsField,
     QgsFeature,
@@ -164,11 +163,11 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts (comma=OR)', defaultValue='plants,leaves'))
         self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
+        # QGIS 3.40: do not pass 'types=' here
         self.addParameter(
             QgsProcessingParameterVectorDestination(
                 self.OUTPUT_GPKG,
-                'Save results + plot attributes (.gpkg)',
-                types=[QgsProcessing.TypeVectorPolygon]
+                'Save results + plot attributes (.gpkg)'
             )
         )
 
@@ -185,7 +184,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         model_pkl = self.parameterAsString(parameters, self.MODEL_PKL, context)
         positive_prompt = self.parameterAsString(parameters, self.POSITIVE_PROMPT, context)
         threshold = self.parameterAsDouble(parameters, self.THRESHOLD, context)
-        only_selected = self.parameterAsBoolean(parameters, self.ONLY_SELECTED, context)
+        only_selected = self.parameterAsBool(parameters, self.ONLY_SELECTED, context)
 
         if not input_raster or not poly_layer:
             feedback.pushError('❌ Missing raster or polygons')
@@ -255,7 +254,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                     feedback.pushInfo('🛑 Processing cancelled by user')
                     break
 
-                # progress 0..100
                 if total_feats > 0:
                     feedback.setProgress(int((idx / total_feats) * 100))
 
@@ -487,13 +485,13 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             else:
                 feedback.pushError(f'❌ GPKG save failed: {msg}')
                 # CSV fallback
-                base = os.path.splitext(out_gpkg)[0]
+                base = os.path.splitext(out_gpkg)[0] if out_gpkg else os.path.join(os.path.expanduser('~'), 'sam3_results')
                 csv_path = base + '_summary.csv'
                 with open(csv_path, 'w', newline='', encoding='utf-8') as f:
                     writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
                     writer.writeheader()
                     writer.writerows(results)
-                feedback.pushInfo(f'Summary CSV written: {csv_path}')
+                feedback.pushInfo(f'📄 Summary CSV written: {csv_path}')
 
             feedback.pushInfo('COMPLETE! Positive mask uses PURE 0/255 binary logic')
             feedback.setProgress(100)
