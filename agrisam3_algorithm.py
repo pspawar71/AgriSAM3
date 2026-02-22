@@ -10,6 +10,7 @@ import pickle
 import csv
 import numpy as np
 from PIL import Image, ImageFile
+
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 import matplotlib
@@ -22,14 +23,8 @@ from rasterio.windows import Window
 import torch
 import torch.nn as nn
 
-# Defensive import for QGIS environment compatibility
-try:
-    import sam3
-    from sam3.model.sam3_image_processor import Sam3Processor
-except ImportError:
-    sam3 = None
-
-from qgis.PyQt.QtCore import QCoreApplication
+# QGIS imports
+from qgis.PyQt.QtCore import QCoreApplication, QVariant
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import (
     QgsProcessingAlgorithm,
@@ -39,38 +34,68 @@ from qgis.core import (
     QgsProcessingParameterFile,
     QgsProcessingParameterString,
     QgsProcessingParameterNumber,
-    QgsProcessingFeedback,
     QgsProcessingParameterBoolean,
+    QgsProcessingParameterVectorDestination,
+    QgsProcessing,
+    QgsProcessingFeedback,
+    QgsField,
+    QgsFeature,
+    QgsFeatureRequest,
+    QgsVectorLayer,
+    QgsVectorFileWriter,
+    QgsProject,
 )
+
+# Defensive import for QGIS environment compatibility
+try:
+    import sam3
+    from sam3.model.sam3_image_processor import Sam3Processor
+except ImportError:
+    sam3 = None
+
 
 # --------------------------- Helpers -------------------------------------
 def _move_obj_to_device(obj, device):
     """Move all nn.Modules and torch.Tensors in obj to device recursively"""
     visited = set()
+
     def _move(value):
-        if id(value) in visited: return value
+        if id(value) in visited:
+            return value
         visited.add(id(value))
+
         if isinstance(value, nn.Module):
             try:
                 value = value.to(device)
                 for name, child in value.named_children():
-                    try: setattr(value, name, child.to(device))
-                    except: pass
+                    try:
+                        setattr(value, name, child.to(device))
+                    except Exception:
+                        pass
                 return value
-            except: return value
+            except Exception:
+                return value
+
         if isinstance(value, torch.Tensor):
-            try: return value.to(device)
-            except: return value
-        if isinstance(value, (list, tuple)): 
+            try:
+                return value.to(device)
+            except Exception:
+                return value
+
+        if isinstance(value, (list, tuple)):
             return type(value)(_move(v) for v in value)
-        if isinstance(value, dict): 
+        if isinstance(value, dict):
             return {k: _move(v) for k, v in value.items()}
         return value
+
     for name, value in vars(obj).items():
         try:
             moved = _move(value)
-            if moved is not value: setattr(obj, name, moved)
-        except: pass
+            if moved is not value:
+                setattr(obj, name, moved)
+        except Exception:
+            pass
+
 
 # --------------------------- Algorithm -----------------------------------
 class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
@@ -79,6 +104,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     ONLY_SELECTED = 'ONLY_SELECTED'
     OUTPUT_MASK = 'OUTPUT_MASK'
     OUTPUT_OVER = 'OUTPUT_OVER'
+    OUTPUT_GPKG = 'OUTPUT_GPKG'
     MODEL_PKL = 'MODEL_PKL'
     POSITIVE_PROMPT = 'POSITIVE_PROMPT'
     THRESHOLD = 'THRESHOLD'
@@ -118,18 +144,16 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
         • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
         • <b>Positive Prompts</b> - `plants,vegetations` (comma = OR)<br/>
-        • <b>Threshold</b> - 0.0-1.0 (default: 0.5)
+        • <b>Threshold</b> - 0.0-1.0 (default: 0.5)<br/>
         <b>OUTPUTS:</b><br/>
         • <b>positive_mask.tif</b> - Pure 0/255 binary mask<br/>
         • <b>overlay.tif</b> - Colored segmentation visualization<br/>
-        • <b>detailed_summary.csv</b> - Per-plot statistics
+        • <b>detailed_summary.csv</b> - Per-plot statistics<br/>
         <b>FEATURES:</b><br/>
         ✅ <b>HARDBINARY</b> 0/255 output<br/>
         ✅ <b>GPU Accelerated</b> (CUDA/FP16)<br/>
         ✅ <b>Multi-prompt</b> union (plants OR leaves)<br/>
         ✅ <b>Selected polygons</b> support"""
-
-
 
     def initAlgorithm(self, config=None):
         self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT_RASTER, 'Input RGB raster'))
@@ -140,8 +164,15 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts (comma=OR)', defaultValue='plants,leaves'))
         self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
+        self.addParameter(
+            QgsProcessingParameterVectorDestination(
+                self.OUTPUT_GPKG,
+                'Save results + plot attributes (.gpkg)',
+                types=[QgsProcessing.TypeVectorPolygon]
+            )
+        )
 
-    def processAlgorithm(self, parameters, context, feedback):
+    def processAlgorithm(self, parameters, context, feedback: QgsProcessingFeedback):
         if sam3 is None:
             feedback.pushError("❌ 'sam3' library missing. Install via OSGeo4W/QGIS Python.")
             return {}
@@ -150,10 +181,11 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         poly_layer = self.parameterAsVectorLayer(parameters, self.INPUT_POLY, context)
         out_mask = self.parameterAsOutputLayer(parameters, self.OUTPUT_MASK, context)
         out_over = self.parameterAsOutputLayer(parameters, self.OUTPUT_OVER, context)
+        out_gpkg = self.parameterAsOutputLayer(parameters, self.OUTPUT_GPKG, context)
         model_pkl = self.parameterAsString(parameters, self.MODEL_PKL, context)
         positive_prompt = self.parameterAsString(parameters, self.POSITIVE_PROMPT, context)
         threshold = self.parameterAsDouble(parameters, self.THRESHOLD, context)
-        only_selected = self.parameterAsBool(parameters, self.ONLY_SELECTED, context)
+        only_selected = self.parameterAsBoolean(parameters, self.ONLY_SELECTED, context)
 
         if not input_raster or not poly_layer:
             feedback.pushError('❌ Missing raster or polygons')
@@ -181,7 +213,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         try:
             torch.backends.cudnn.benchmark = True
             torch.set_float32_matmul_precision('high')
-        except:
+        except Exception:
             pass
 
         use_fp16 = (device.type == 'cuda')
@@ -209,7 +241,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 if not selected_ids:
                     feedback.pushInfo('No selected polygons; nothing to process.')
                     return {}
-                feats_iter = poly_layer.getFeatures(selected_ids)
+                request = QgsFeatureRequest().setFilterFids(selected_ids)
+                feats_iter = poly_layer.getFeatures(request)
                 total_feats = len(selected_ids)
                 feedback.pushInfo(f'✅ Processing {total_feats} SELECTED polygons → PURE 0/255')
             else:
@@ -221,7 +254,10 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 if feedback.isCanceled():
                     feedback.pushInfo('🛑 Processing cancelled by user')
                     break
-                feedback.setProgress(int((idx / total_feats) * 100))
+
+                # progress 0..100
+                if total_feats > 0:
+                    feedback.setProgress(int((idx / total_feats) * 100))
 
                 feat_id = feat.id()
                 stats['total'] += 1
@@ -246,9 +282,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                         feedback.pushInfo(f'Skipped polygon {feat_id}: Invalid bbox')
                         continue
 
-                    feedback.pushInfo(
-                        f'Polygon {idx+1}/{total_feats} (ID:{feat_id}) - Tile: {w}x{h}px'
-                    )
+                    feedback.pushInfo(f'Polygon {idx+1}/{total_feats} (ID:{feat_id}) - Tile: {w}x{h}px')
 
                     window = Window(col_min, row_min, w, h)
                     tile_data = src.read(window=window, boundless=True, fill_value=0)
@@ -295,9 +329,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                                 if len(masks_np) > 0:
                                     positive_masks.append(masks_np)
-                                    feedback.pushInfo(
-                                        f'    Detected {len(masks_np)} positive mask(s)'
-                                    )
+                                    feedback.pushInfo(f'    Detected {len(masks_np)} positive mask(s)')
 
                             scores = out.get('scores')
                             if scores is not None:
@@ -324,16 +356,14 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                     stats['success'] += 1
                     stats['total_masks'] += n_pos_masks
 
-                    feedback.pushInfo(
-                        f'Polygon {feat_id}: {n_pos_masks} pos masks, score {mean_score:.4f}'
-                    )
+                    feedback.pushInfo(f'Polygon {feat_id}: {n_pos_masks} pos masks, score {mean_score:.4f}')
 
                     # ✅ HARDBINARY FIX: Pure 0/255
                     final_pos_binary = (pos_union > 0).astype(np.uint8) * 255  # 0→0, 1→255 ONLY
 
                     feedback.pushInfo(
-                        f'  Pixels→ Pos:{pos_union.sum()}, '
-                        f'Binary→ PosMax:{final_pos_binary.max()}'
+                        f'  Pixels→ Pos:{int(pos_union.sum())}, '
+                        f'Binary→ PosMax:{int(final_pos_binary.max())}'
                     )
 
                     # ✅ MAXIMUM MERGING
@@ -403,24 +433,73 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 dst.write(np.transpose(global_over, (2, 0, 1)))
             feedback.pushInfo(f'✅ Overlay RGB: {out_over}')
 
-            # CSV SUMMARY
-            csv_path = os.path.join(os.path.dirname(out_mask), 'detailed_summary.csv')
-            with open(csv_path, 'w', newline='', encoding='utf-8') as f:
-                writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
-                writer.writeheader()
-                writer.writerows(results)
+            # ----------------- GPKG Summary -----------------
+            # Prepare fields: copy existing + append SAM3 fields
+            fields = poly_layer.fields()  # all existing attributes
+            fields.append(QgsField('sam3_masks', QVariant.Int))
+            fields.append(QgsField('sam3_score', QVariant.Double))
+
+            # Temporary memory layer (polygon)
+            temp_layer = QgsVectorLayer(f'Polygon?crs={poly_layer.crs().authid()}', 'temp_results', 'memory')
+            temp_provider = temp_layer.dataProvider()
+            temp_provider.addAttributes(fields)
+            temp_layer.updateFields()
+
+            # Build dict for quick lookup
+            sam3_dict = {r['polygon']: r for r in results}
+
+            # Create features, copy geometry + attributes and append SAM3 outputs
+            new_features = []
+            for orig_feat in poly_layer.getFeatures():
+                feat_new = QgsFeature(fields)
+                feat_new.setGeometry(orig_feat.geometry())
+
+                attrs = orig_feat.attributes()
+                sam3_data = sam3_dict.get(orig_feat.id(), {})
+                attrs.append(int(sam3_data.get('pos_masks', 0)))
+                score_val = sam3_data.get('score', 'none')
+                attrs.append(float(score_val) if score_val != 'none' else None)
+
+                feat_new.setAttributes(attrs)
+                new_features.append(feat_new)
+
+            temp_provider.addFeatures(new_features)
+            temp_layer.updateExtents()
+
+            # Save to user-selected GPKG
+            options = QgsVectorFileWriter.SaveVectorOptions()
+            options.driverName = 'GPKG'
+            options.layerName = 'sam3_results'
+            err, msg, new_layers = QgsVectorFileWriter.writeAsVectorFormatV3(
+                temp_layer, out_gpkg, context.transformContext(), options
+            )
+
+            if err == QgsVectorFileWriter.NoError:
+                feedback.pushInfo(f'✅ Saved: {out_gpkg} (with plot attributes)')
+
+                # Auto-load layer in QGIS
+                gpkg_layer = QgsVectorLayer(out_gpkg, 'SAM3 Results + Attributes', 'ogr')
+                if gpkg_layer.isValid():
+                    QgsProject.instance().addMapLayer(gpkg_layer)
+                    feedback.pushInfo('✅ Layer added to QGIS!')
+                else:
+                    feedback.pushWarning('⚠️ Layer load failed')
+            else:
+                feedback.pushError(f'❌ GPKG save failed: {msg}')
+                # CSV fallback
+                base = os.path.splitext(out_gpkg)[0]
+                csv_path = base + '_summary.csv'
+                with open(csv_path, 'w', newline='', encoding='utf-8') as f:
+                    writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
+                    writer.writeheader()
+                    writer.writerows(results)
+                feedback.pushInfo(f'Summary CSV written: {csv_path}')
 
             feedback.pushInfo('COMPLETE! Positive mask uses PURE 0/255 binary logic')
-            feedback.pushInfo(f'Summary CSV: {csv_path}')
+            feedback.setProgress(100)
 
         return {
             self.OUTPUT_MASK: out_mask,
             self.OUTPUT_OVER: out_over,
+            self.OUTPUT_GPKG: out_gpkg,
         }
-
-
-
-
-
-
-
