@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 QGIS Processing: SAM3
-SIMPLIFIED STYLE - POSITIVE + 2 OUTPUTS 
+POSITIVE-ONLY - 2 RASTER OUTPUTS + CSV SUMMARY (NO GPKG)
 """
 
 import os
-import time
 import pickle
 import csv
 import numpy as np
@@ -24,7 +23,7 @@ import torch
 import torch.nn as nn
 
 # QGIS imports
-from qgis.PyQt.QtCore import QCoreApplication, QVariant
+from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import (
     QgsProcessingAlgorithm,
@@ -35,14 +34,8 @@ from qgis.core import (
     QgsProcessingParameterString,
     QgsProcessingParameterNumber,
     QgsProcessingParameterBoolean,
-    QgsProcessingParameterVectorDestination,
+    QgsProcessingParameterFileDestination,
     QgsProcessingFeedback,
-    QgsField,
-    QgsFeature,
-    QgsFeatureRequest,
-    QgsVectorLayer,
-    QgsVectorFileWriter,
-    QgsProject,
 )
 
 # Defensive import for QGIS environment compatibility
@@ -103,10 +96,10 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     ONLY_SELECTED = 'ONLY_SELECTED'
     OUTPUT_MASK = 'OUTPUT_MASK'
     OUTPUT_OVER = 'OUTPUT_OVER'
-    OUTPUT_GPKG = 'OUTPUT_GPKG'
     MODEL_PKL = 'MODEL_PKL'
     POSITIVE_PROMPT = 'POSITIVE_PROMPT'
     THRESHOLD = 'THRESHOLD'
+    OUTPUT_CSV = 'OUTPUT_CSV'
 
     def __init__(self):
         super().__init__()
@@ -136,7 +129,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return 'AgriSAM3'
 
     def shortHelpString(self):
-        return """<h3> AgriSAM3 - SAM3 Segmentation</h3>
+        return """<h3> AgriSAM3 - SAM3 Segmentation (CSV only)</h3>
 
         <b>INPUTS:</b><br/>
         • <b>RGB Raster</b> - GeoTIFF orthomosaic<br/>
@@ -147,7 +140,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         <b>OUTPUTS:</b><br/>
         • <b>positive_mask.tif</b> - Pure 0/255 binary mask<br/>
         • <b>overlay.tif</b> - Colored segmentation visualization<br/>
-        • <b>detailed_summary.csv</b> - Per-plot statistics<br/>
+        • <b>summary.csv</b> - Per-plot statistics (CSV only, no GPKG)<br/>
         <b>FEATURES:</b><br/>
         ✅ <b>HARDBINARY</b> 0/255 output<br/>
         ✅ <b>GPU Accelerated</b> (CUDA/FP16)<br/>
@@ -163,13 +156,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts (comma=OR)', defaultValue='plants,leaves'))
         self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
-        # QGIS 3.40: do not pass 'types=' here
-        self.addParameter(
-            QgsProcessingParameterVectorDestination(
-                self.OUTPUT_GPKG,
-                'Save results + plot attributes (.gpkg)'
-            )
-        )
+        # Let the user pick an exact CSV file path (custom folder + filename)
+        self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT_CSV, 'Summary CSV file', fileFilter='CSV files (*.csv)'))
 
     def processAlgorithm(self, parameters, context, feedback: QgsProcessingFeedback):
         if sam3 is None:
@@ -180,7 +168,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         poly_layer = self.parameterAsVectorLayer(parameters, self.INPUT_POLY, context)
         out_mask = self.parameterAsOutputLayer(parameters, self.OUTPUT_MASK, context)
         out_over = self.parameterAsOutputLayer(parameters, self.OUTPUT_OVER, context)
-        out_gpkg = self.parameterAsOutputLayer(parameters, self.OUTPUT_GPKG, context)
+        out_csv = self.parameterAsFileOutput(parameters, self.OUTPUT_CSV, context)
         model_pkl = self.parameterAsString(parameters, self.MODEL_PKL, context)
         positive_prompt = self.parameterAsString(parameters, self.POSITIVE_PROMPT, context)
         threshold = self.parameterAsDouble(parameters, self.THRESHOLD, context)
@@ -193,12 +181,19 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             feedback.pushError(f'❌ Model missing: {model_pkl}')
             return {}
 
+        # Ensure CSV directory exists
+        try:
+            if out_csv:
+                os.makedirs(os.path.dirname(out_csv), exist_ok=True)
+        except Exception as e:
+            feedback.pushWarning(f'⚠️ Could not ensure CSV directory: {e}')
+
         feedback.pushInfo(f'Loading YOUR SAM3 model: {model_pkl}')
         try:
             with open(model_pkl, 'rb') as f:
                 model = pickle.load(f)
         except Exception as e:
-            feedback.pushError(f'❌ Model load failed: {str(e)[:100]}')
+            feedback.pushError(f'❌ Model load failed: {str(e)[:200]}')
             return {}
 
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -239,7 +234,18 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 selected_ids = poly_layer.selectedFeatureIds()
                 if not selected_ids:
                     feedback.pushInfo('No selected polygons; nothing to process.')
-                    return {}
+                    # Still write empty CSV if path provided
+                    if out_csv:
+                        with open(out_csv, 'w', newline='', encoding='utf-8') as f:
+                            writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
+                            writer.writeheader()
+                    return {
+                        self.OUTPUT_MASK: out_mask,
+                        self.OUTPUT_OVER: out_over,
+                        self.OUTPUT_CSV: out_csv,
+                    }
+                # Request only those features
+                from qgis.core import QgsFeatureRequest
                 request = QgsFeatureRequest().setFilterFids(selected_ids)
                 feats_iter = poly_layer.getFeatures(request)
                 total_feats = len(selected_ids)
@@ -397,7 +403,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                     feedback.pushInfo('🛑 Cancelled safely')
                     break
                 except Exception as e:
-                    feedback.pushInfo(f'❌ Polygon {feat_id}: {str(e)[:100]}')
+                    feedback.pushInfo(f'❌ Polygon {feat_id}: {str(e)[:200]}')
                     continue
 
             feedback.pushInfo('=' * 60)
@@ -431,67 +437,15 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 dst.write(np.transpose(global_over, (2, 0, 1)))
             feedback.pushInfo(f'✅ Overlay RGB: {out_over}')
 
-            # ----------------- GPKG Summary -----------------
-            # Prepare fields: copy existing + append SAM3 fields
-            fields = poly_layer.fields()  # all existing attributes
-            fields.append(QgsField('sam3_masks', QVariant.Int))
-            fields.append(QgsField('sam3_score', QVariant.Double))
-
-            # Temporary memory layer (polygon)
-            temp_layer = QgsVectorLayer(f'Polygon?crs={poly_layer.crs().authid()}', 'temp_results', 'memory')
-            temp_provider = temp_layer.dataProvider()
-            temp_provider.addAttributes(fields)
-            temp_layer.updateFields()
-
-            # Build dict for quick lookup
-            sam3_dict = {r['polygon']: r for r in results}
-
-            # Create features, copy geometry + attributes and append SAM3 outputs
-            new_features = []
-            for orig_feat in poly_layer.getFeatures():
-                feat_new = QgsFeature(fields)
-                feat_new.setGeometry(orig_feat.geometry())
-
-                attrs = orig_feat.attributes()
-                sam3_data = sam3_dict.get(orig_feat.id(), {})
-                attrs.append(int(sam3_data.get('pos_masks', 0)))
-                score_val = sam3_data.get('score', 'none')
-                attrs.append(float(score_val) if score_val != 'none' else None)
-
-                feat_new.setAttributes(attrs)
-                new_features.append(feat_new)
-
-            temp_provider.addFeatures(new_features)
-            temp_layer.updateExtents()
-
-            # Save to user-selected GPKG
-            options = QgsVectorFileWriter.SaveVectorOptions()
-            options.driverName = 'GPKG'
-            options.layerName = 'sam3_results'
-            err, msg, new_layers = QgsVectorFileWriter.writeAsVectorFormatV3(
-                temp_layer, out_gpkg, context.transformContext(), options
-            )
-
-            if err == QgsVectorFileWriter.NoError:
-                feedback.pushInfo(f'✅ Saved: {out_gpkg} (with plot attributes)')
-
-                # Auto-load layer in QGIS
-                gpkg_layer = QgsVectorLayer(out_gpkg, 'SAM3 Results + Attributes', 'ogr')
-                if gpkg_layer.isValid():
-                    QgsProject.instance().addMapLayer(gpkg_layer)
-                    feedback.pushInfo('✅ Layer added to QGIS!')
-                else:
-                    feedback.pushWarning('⚠️ Layer load failed')
-            else:
-                feedback.pushError(f'❌ GPKG save failed: {msg}')
-                # CSV fallback
-                base = os.path.splitext(out_gpkg)[0] if out_gpkg else os.path.join(os.path.expanduser('~'), 'sam3_results')
-                csv_path = base + '_summary.csv'
-                with open(csv_path, 'w', newline='', encoding='utf-8') as f:
+            # ----------------- CSV Summary Only -----------------
+            if out_csv:
+                with open(out_csv, 'w', newline='', encoding='utf-8') as f:
                     writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
                     writer.writeheader()
                     writer.writerows(results)
-                feedback.pushInfo(f'📄 Summary CSV written: {csv_path}')
+                feedback.pushInfo(f'📄 Summary CSV written: {out_csv}')
+            else:
+                feedback.pushWarning('⚠️ No CSV output path provided; summary not saved.')
 
             feedback.pushInfo('COMPLETE! Positive mask uses PURE 0/255 binary logic')
             feedback.setProgress(100)
@@ -499,5 +453,5 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return {
             self.OUTPUT_MASK: out_mask,
             self.OUTPUT_OVER: out_over,
-            self.OUTPUT_GPKG: out_gpkg,
+            self.OUTPUT_CSV: out_csv,
         }
