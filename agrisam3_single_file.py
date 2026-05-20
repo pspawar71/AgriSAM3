@@ -132,7 +132,7 @@ def write_png_rgb(path, arr):
 
 
 # --------------------------------------------------------------------
-# ✅ Orientation logic (IDENTICAL to batch)
+# Orientation logic 
 # --------------------------------------------------------------------
 def load_image_preserve_orientation(path, geospatial):
     with Image.open(path) as im:
@@ -146,7 +146,7 @@ def load_image_preserve_orientation(path, geospatial):
 
 
 # --------------------------------------------------------------------
-# ✅ Device mover (IDENTICAL)
+#  Device mover 
 # --------------------------------------------------------------------
 def _move_obj_to_device(obj, device):
     visited = set()
@@ -173,7 +173,7 @@ def _move_obj_to_device(obj, device):
 
 
 # --------------------------------------------------------------------
-# ✅ Prompt expansion (IDENTICAL)
+#  Prompt expansion 
 # --------------------------------------------------------------------
 def expand_prompt(prompt: str):
     if not prompt or not prompt.strip():
@@ -184,7 +184,7 @@ def expand_prompt(prompt: str):
 
 
 # --------------------------------------------------------------------
-# ✅ SINGLE‑IMAGE QGIS PROCESSING ALGORITHM
+#  SINGLE‑IMAGE QGIS PROCESSING ALGORITHM
 # --------------------------------------------------------------------
 class SAM3SingleImagePKL(QgsProcessingAlgorithm):
 
@@ -234,7 +234,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
 
         self.addParameter(QgsProcessingParameterString(
             self.POSITIVE_PROMPT, self.tr("Positive text prompt"),
-            defaultValue="soybean plants,green leaves,crop"))
+            defaultValue="plants"))
 
         self.addParameter(QgsProcessingParameterNumber(
             self.THRESHOLD, self.tr("Mask threshold"),
@@ -251,7 +251,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             self.OUTPUT_VEG_RGB, self.tr("Output vegetation RGB")))
 
     # ----------------------------------------------------------------
-    # ✅ Core processing (BATCH‑IDENTICAL FLOW)
+    # Core processing 
     # ----------------------------------------------------------------
     def processAlgorithm(self, parameters, context, feedback):
 
