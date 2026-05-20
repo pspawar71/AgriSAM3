@@ -121,9 +121,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     def group(self):
         return 'AgriSAM3'
 
-    def groupId(self):
-        return 'AgriSAM3'
-
     def shortHelpString(self):
         return """<h3> AgriSAM3 - SAM3 Segmentation (Binary + Instances + CSV)</h3>
 
