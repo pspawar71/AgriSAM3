@@ -37,7 +37,7 @@ torch.backends.cudnn.allow_tf32 = True
 
 
 # --------------------------------------------------------------------
-# ✅ Detect if input raster has CRS + transform (true GeoTIFF)
+# Detect if input raster has CRS + transform (true GeoTIFF)
 # --------------------------------------------------------------------
 def is_geospatial_tiff(path: str) -> bool:
     import rasterio
@@ -49,7 +49,7 @@ def is_geospatial_tiff(path: str) -> bool:
 
 
 # --------------------------------------------------------------------
-# ✅ TIFF writers (unchanged)
+#  TIFF writers 
 # --------------------------------------------------------------------
 def write_instances_tif_strict(input_path: str, output_path: str, labels_2d_int32: np.ndarray):
     """Write single‑band Int32 GeoTIFF with CRS/transform preserved."""
