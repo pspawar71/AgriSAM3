@@ -38,7 +38,7 @@ torch.backends.cudnn.allow_tf32 = True
 
 
 # --------------------------------------------------------------------
-# ✅ Detect if input raster has CRS + transform
+#  Detect if input raster has CRS + transform
 # --------------------------------------------------------------------
 def is_geospatial_tiff(path: str) -> bool:
     import rasterio
@@ -50,8 +50,8 @@ def is_geospatial_tiff(path: str) -> bool:
 
 
 # --------------------------------------------------------------------
-# ✅ SAFE TIFF writers (batch‑identical but hardened)
-# --------------------------------------------------------------------
+# SAFE TIFF writers 
+-----------------------------------------------------------------------
 def _safe_profile_from_src(input_path, H, W, count, dtype):
     import rasterio
     try:
