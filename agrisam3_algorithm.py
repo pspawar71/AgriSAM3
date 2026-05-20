@@ -11,8 +11,6 @@ import numpy as np
 from PIL import Image, ImageFile
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
-import matplotlib.pyplot as plt
-
 import rasterio
 from rasterio.windows import Window
 
