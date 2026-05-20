@@ -219,9 +219,6 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
     def group(self):
         return "AgriSAM3"
 
-    def groupId(self):
-        return "AgriSAM3"
-
     # --- parameters ---
     def initAlgorithm(self, config=None):
 
