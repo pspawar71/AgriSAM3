@@ -117,7 +117,7 @@ def write_rgb_tif_strict(input_path, output_path, rgb_hwc_uint8):
 
 
 # --------------------------------------------------------------------
-# ✅ PNG writers (UNCHANGED)
+#  PNG writers 
 # --------------------------------------------------------------------
 def write_png_mask(path, arr):
     Image.fromarray(arr.astype(np.uint8), "L").save(path, "PNG")
