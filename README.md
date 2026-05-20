@@ -35,11 +35,11 @@ UAV RGB canopy segmentation pipeline using the SAM‑3 model for plot-level crop
 
 1. Request access to the SAM‑3 checkpoints on the official Hugging Face repository as described in the SAM‑3 README: https://github.com/facebookresearch/sam3  
 2. After your access is approved, authenticate with Hugging Face following the steps in their documentation (for example, by running `hf auth login` after generating an access token).  
-3. If you prefer not to use Git, download the ZIP of the official SAM‑3 repository from GitHub (Code → Download ZIP), unzip it, then move the inner extracted folder so there is only a single directory level and rename that folder to `sam3`. Use this `sam3` directory as the project root when running the installation command (pip install -e .) in OSGeo4W shell as explain in following steps.
+3. If you prefer not to use Git, download the ZIP of the official SAM 3 repository from GitHub (Code → Download ZIP), unzip it, then move the inner extracted folder so there is only a single directory level and rename that folder to `sam3`. Use this `sam3` directory as the project root when running the installation command (pip install -e .) in OSGeo4W shell as explain in following steps.
 
 <br />
    
-## QGIS and SAM‑3 Installation (OSGeo4W Shell, Windows)
+## QGIS and SAM 3 Installation (OSGeo4W Shell, Windows)
 
 ### 1. Install QGIS via OSGeo4W
 
@@ -57,7 +57,7 @@ After this, you should see:
 
 <br />
 
-### 2. Install PyTorch and SAM‑3 in the QGIS (OSGeo4W) environment
+### 2. Install PyTorch and SAM 3 in the QGIS (OSGeo4W) environment
 
 1. Open the **OSGeo4W Shell** from the Start menu.
 
