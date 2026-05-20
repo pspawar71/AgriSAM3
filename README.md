@@ -24,7 +24,7 @@ UAV RGB canopy segmentation pipeline using the SAM 3 model for plot-level crop a
 
 ## Prerequisites
 
-- This pipeline **requires** the SAM 3 model. Please see the installation requirements of SAM‑3 on the official repository: https://github.com/facebookresearch/sam3
+- This pipeline **requires** the SAM 3 model. Please see the installation requirements of SAM 3 on the official repository: https://github.com/facebookresearch/sam3
 - Python 3.12 or higher  
 - PyTorch 2.7 or higher  
 - CUDA-compatible GPU with CUDA 12.6 or higher  
