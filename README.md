@@ -1,5 +1,5 @@
 # AgriSAM3
-UAV RGB canopy segmentation pipeline using the SAM‑3 model for plot-level crop analysis. Performs zero-shot segmentation of crop canopies, generates plot masks, and exports ready-to-analyze rasters for high-throughput field phenotyping workflows.
+UAV RGB canopy segmentation pipeline using the SAM 3 model for plot-level crop analysis. Performs zero-shot segmentation of crop canopies, generates plot masks, and exports ready-to-analyze rasters for high-throughput field phenotyping workflows.
 
 <div id="menu" />
 
@@ -24,7 +24,7 @@ UAV RGB canopy segmentation pipeline using the SAM‑3 model for plot-level crop
 
 ## Prerequisites
 
-- This pipeline **requires** the SAM‑3 model. Please see the installation requirements of SAM‑3 on the official repository: https://github.com/facebookresearch/sam3
+- This pipeline **requires** the SAM 3 model. Please see the installation requirements of SAM‑3 on the official repository: https://github.com/facebookresearch/sam3
 - Python 3.12 or higher  
 - PyTorch 2.7 or higher  
 - CUDA-compatible GPU with CUDA 12.6 or higher  
@@ -33,7 +33,7 @@ UAV RGB canopy segmentation pipeline using the SAM‑3 model for plot-level crop
 
 ## Getting Started
 
-1. Request access to the SAM‑3 checkpoints on the official Hugging Face repository as described in the SAM‑3 README: https://github.com/facebookresearch/sam3  
+1. Request access to the SAM 3 checkpoints on the official Hugging Face repository as described in the SAM 3 README: https://github.com/facebookresearch/sam3  
 2. After your access is approved, authenticate with Hugging Face following the steps in their documentation (for example, by running `hf auth login` after generating an access token).  
 3. If you prefer not to use Git, download the ZIP of the official SAM 3 repository from GitHub (Code → Download ZIP), unzip it, then move the inner extracted folder so there is only a single directory level and rename that folder to `sam3`. Use this `sam3` directory as the project root when running the installation command (pip install -e .) in OSGeo4W shell as explain in following steps.
 
@@ -69,7 +69,7 @@ After this, you should see:
 3. Change to your sam3 folder (replace the path with where you unzipped/placed sam3):
    ```bat
    cd "sam3"
-4. Install SAM‑3 into the QGIS Python environment:
+4. Install SAM 3 into the QGIS Python environment:
    ```bat
    pip install -e .
 
