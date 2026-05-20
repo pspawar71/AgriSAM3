@@ -90,7 +90,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     INPUT_POLY = 'INPUT_POLY'
     ONLY_SELECTED = 'ONLY_SELECTED'
     OUTPUT_MASK = 'OUTPUT_MASK'
-    OUTPUT_OVER = 'OUTPUT_OVER'
+    OUTPUT_INSTANCES = 'OUTPUT_INSTANCES'
     MODEL_PKL = 'MODEL_PKL'
     POSITIVE_PROMPT = 'POSITIVE_PROMPT'
     THRESHOLD = 'THRESHOLD'
@@ -131,10 +131,10 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
         • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
         • <b>Positive Prompts</b> - `plants,vegetations` (comma = OR)<br/>
-        • <b>Threshold</b> - 0.0-1.0 (default: 0.3)<br/>
+        • <b>Threshold</b> - 0.0-1.0 (default: 0.5)<br/>
         <b>OUTPUTS:</b><br/>
         • <b>positive_mask.tif</b> - Pure 0/1 binary mask<br/>
-        • <b>overlay.tif</b> - Colored segmentation visualization<br/>
+        • <b>instances.tif</b> - Single-band Int32 instance labels (0=bg, 1..N=IDs)<br/>
         • <b>summary.csv</b> - Per-plot statistics (CSV only, no GPKG)<br/>
         <b>FEATURES:</b><br/>
         ✅ <b>BINARY</b> 0/1 output<br/>
@@ -147,10 +147,10 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterVectorLayer(self.INPUT_POLY, 'Plot polygons'))
         self.addParameter(QgsProcessingParameterBoolean(self.ONLY_SELECTED, 'Use only selected polygons', defaultValue=False))
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Positive mask raster'))
-        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_OVER, 'Overlay raster'))
+        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_INSTANCES, 'Instance labels raster (int32)')) 
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts', defaultValue='plants,leaves'))
-        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.3))
+        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
         # Let the user pick an exact CSV file path (custom folder + filename)
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT_CSV, 'Summary CSV file', fileFilter='CSV files (*.csv)'))
 
@@ -162,7 +162,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         input_raster = self.parameterAsRasterLayer(parameters, self.INPUT_RASTER, context)
         poly_layer = self.parameterAsVectorLayer(parameters, self.INPUT_POLY, context)
         out_mask = self.parameterAsOutputLayer(parameters, self.OUTPUT_MASK, context)
-        out_over = self.parameterAsOutputLayer(parameters, self.OUTPUT_OVER, context)
+        out_instances = self.parameterAsOutputLayer(parameters, self.OUTPUT_INSTANCES, context)
         out_csv = self.parameterAsFileOutput(parameters, self.OUTPUT_CSV, context)
         model_pkl = self.parameterAsString(parameters, self.MODEL_PKL, context)
         positive_prompt = self.parameterAsString(parameters, self.POSITIVE_PROMPT, context)
@@ -197,7 +197,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         model.to(device).eval()
         processor = Sam3Processor(model, confidence_threshold=threshold)
         _move_obj_to_device(processor, device)
-        feedback.pushInfo('✅ Processor ready')
+        feedback.pushInfo('Processor ready')
 
         try:
             torch.backends.cudnn.benchmark = True
@@ -222,7 +222,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
             # GLOBAL ARRAYS - INITIALIZED TO 0
             global_mask = np.zeros((height, width), dtype=np.uint8)    # Positive final (0/255)
-            global_over = np.zeros((height, width, 3), dtype=np.uint8) # Overlay RGB
+            global_instances = np.zeros((height, width), dtype=np.int32)  # Instance labels (0=bg, 1..N)
+            next_instance_id = 1  # global counter across all polygons/tiles
 
             # Choose feature iterator: all vs selected
             if only_selected:
@@ -234,21 +235,31 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                         with open(out_csv, 'w', newline='', encoding='utf-8') as f:
                             writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
                             writer.writeheader()
+                    # Write empty rasters out (all zeros)
+                    mask_profile = profile.copy()
+                    mask_profile.update({'count': 1, 'dtype': 'float32', 'nodata': 0})
+                    with rasterio.open(out_mask, 'w', **mask_profile) as dst:
+                        dst.write(global_mask, 1)
+
+                    inst_profile = profile.copy()
+                    inst_profile.update({'count': 1, 'dtype': 'int32', 'nodata': 0})
+                    with rasterio.open(out_instances, 'w', **inst_profile) as dst:
+                        dst.write(global_instances, 1)
+
                     return {
                         self.OUTPUT_MASK: out_mask,
-                        self.OUTPUT_OVER: out_over,
+                        self.OUTPUT_INSTANCES: out_instances,
                         self.OUTPUT_CSV: out_csv,
                     }
-                # Request only those features
                 from qgis.core import QgsFeatureRequest
                 request = QgsFeatureRequest().setFilterFids(selected_ids)
                 feats_iter = poly_layer.getFeatures(request)
                 total_feats = len(selected_ids)
-                feedback.pushInfo(f'✅ Processing {total_feats} SELECTED polygons → PURE 0/255')
+                feedback.pushInfo(f' Processing {total_feats} SELECTED polygons → 0/1 + instances')
             else:
                 feats_iter = poly_layer.getFeatures()
                 total_feats = poly_layer.featureCount()
-                feedback.pushInfo(f'✅ Processing {total_feats} ALL polygons → PURE 0/255')
+                feedback.pushInfo(f' Processing {total_feats} ALL polygons → 0/1 + instances')
 
             for idx, feat in enumerate(feats_iter):
                 if feedback.isCanceled():
@@ -273,7 +284,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                     col_min = max(0, int(np.floor(col_min_f)))
                     row_min = max(0, int(np.floor(row_min_f)))
-                    col_max = min(width, int(np.ceil(col_max_f)))
+                    col_max = min(width,  int(np.ceil(col_max_f)))
                     row_max = min(height, int(np.ceil(row_max_f)))
 
                     w, h = col_max - col_min, row_max - row_min
@@ -322,11 +333,13 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                                 if torch.is_tensor(masks):
                                     masks_np = masks.detach().cpu().numpy()
                                     if masks_np.ndim == 4:
-                                        masks_np = masks_np.squeeze(1)
+                                        masks_np = masks_np.squeeze(1)  # [N,1,H,W] -> [N,H,W]
                                 else:
                                     masks_np = np.array(masks)
 
-                                if len(masks_np) > 0:
+                                if masks_np.ndim == 2:
+                                    masks_np = masks_np[None, ...]
+                                if masks_np.ndim == 3 and masks_np.shape[0] > 0:
                                     positive_masks.append(masks_np)
                                     feedback.pushInfo(f'    Detected {len(masks_np)} positive mask(s)')
 
@@ -334,9 +347,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                             if scores is not None:
                                 if torch.is_tensor(scores):
                                     scores = scores.detach().cpu().numpy()
-                                all_scores.extend(list(scores))
+                                all_scores.extend(list(np.ravel(scores)))
 
-                    # COMPUTE FINAL POSITIVE MASK
                     if not positive_masks:
                         stats['zero_masks'] += 1
                         feedback.pushInfo(f'Polygon {feat_id}: No positive masks')
@@ -347,51 +359,50 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                         })
                         continue
 
-                    pos_masks = np.concatenate(positive_masks, axis=0)
-                    pos_union = (pos_masks > threshold).any(axis=0).astype(np.uint8)
-
+                    # Concatenate all positive detections across prompts for this tile
+                    pos_masks = np.concatenate(positive_masks, axis=0)  # [N_tile, h, w]
                     n_pos_masks = pos_masks.shape[0]
                     mean_score = float(np.mean(all_scores)) if all_scores else float('nan')
                     stats['success'] += 1
                     stats['total_masks'] += n_pos_masks
 
-                    feedback.pushInfo(f'Polygon {feat_id}: {n_pos_masks} pos masks, score {mean_score:.4f}')
+                    # Binary union (0/1) within tile
+                    pos_union = (pos_masks > threshold).any(axis=0).astype(np.uint8)
 
-                    # ✅ BINARY FIX: Pure 0/1
-                    final_pos_binary = (pos_union > 0).astype(np.float32) 
-
-                    feedback.pushInfo(
-                        f'  Pixels→ Pos:{int(pos_union.sum())}, '
-                        f'Binary→ PosMax:{int(final_pos_binary.max())}'
-                    )
-
-                    # ✅ MAXIMUM MERGING
+                    # ---- Write into global arrays ----
                     row_slice = slice(row_min, row_max)
                     col_slice = slice(col_min, col_max)
 
+                    # 1) Global binary union (0/1 in float32)
                     global_mask[row_slice, col_slice] = np.maximum(
                         global_mask[row_slice, col_slice],
-                        final_pos_binary
+                        pos_union.astype(np.float32)
                     )
 
-                    # OVERLAY (positive masks with colors)
-                    overlay_tile = rgb_tile.copy().astype(np.float32)
-                    cmap = plt.get_cmap("tab20").resampled(max(n_pos_masks, 4))
-                    for i in range(n_pos_masks):
-                        mask_display = pos_masks[i] > threshold
-                        overlay_tile[mask_display] = (
-                            0.6 * overlay_tile[mask_display] +
-                            0.4 * np.array(cmap(i)[:3]) * 255
-                        )
-                    global_over[row_slice, col_slice] = np.maximum(
-                        global_over[row_slice, col_slice],
-                        overlay_tile.astype(np.uint8)
-                    )
+                    # 2) Instance labels (int32)
+                    #    Overlaps: first-come-first-fill (do not overwrite existing IDs).
+                    #    If you prefer "highest-score wins", sort indices here using all_scores.
+                    tile_target = global_instances[row_slice, col_slice]
+
+                    # Optional: if you want highest-score wins in the tile, uncomment:
+                    # if len(all_scores) >= n_pos_masks:
+                    #     order = np.argsort(np.nan_to_num(np.array(all_scores[:n_pos_masks]), nan=-1e9))[::-1]
+                    # else:
+                    #     order = np.arange(n_pos_masks)
+                    # For simplicity (as requested), keep original order:
+                    order = np.arange(n_pos_masks)
+
+                    for k in order:
+                        m_bin = (pos_masks[k] > threshold)
+                        new_pixels = m_bin & (tile_target == 0)
+                        if np.any(new_pixels):
+                            tile_target[new_pixels] = next_instance_id
+                            next_instance_id += 1
 
                     results.append({
                         'polygon': feat_id,
                         'pos_masks': n_pos_masks,
-                        'score': round(mean_score, 4),
+                        'score': round(mean_score, 4) if not np.isnan(mean_score) else 'nan',
                     })
 
                 except KeyboardInterrupt:
@@ -408,9 +419,9 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             feedback.pushInfo(f'No positive masks: {stats["zero_masks"]}')
             feedback.pushInfo(f'Total positive detections: {stats["total_masks"]}')
 
-            feedback.pushInfo('Saving outputs with PURE 0/255 binary values...')
+            feedback.pushInfo('Saving outputs: 0/1 binary mask and int32 instances...')
 
-            # POSITIVE MASK (0 or 1 only)
+            # POSITIVE MASK (float32 0/1)
             mask_profile = profile.copy()
             mask_profile.update({
                 'count': 1,
@@ -419,20 +430,20 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             })
             with rasterio.open(out_mask, 'w', **mask_profile) as dst:
                 dst.write(global_mask.astype('float32'), 1)
-            feedback.pushInfo(f'✅ Positive mask (0/1): {out_mask}')
+            feedback.pushInfo(f'Positive mask (0/1): {out_mask}')
 
-            # OVERLAY RGB (0-255 per channel)
-            over_profile = profile.copy()
-            over_profile.update({
-                'count': 3,
-                'dtype': 'uint8',
+            # INSTANCE LABELS (int32, 0=bg, 1..N=IDs)
+            inst_profile = profile.copy()
+            inst_profile.update({
+                'count': 1,
+                'dtype': 'int32',
                 'nodata': 0
             })
-            with rasterio.open(out_over, 'w', **over_profile) as dst:
-                dst.write(np.transpose(global_over, (2, 0, 1)))
-            feedback.pushInfo(f'✅ Overlay RGB: {out_over}')
+            with rasterio.open(out_instances, 'w', **inst_profile) as dst:
+                dst.write(global_instances.astype('int32'), 1)
+            feedback.pushInfo(f'Instance labels (int32): {out_instances}')
 
-            # ----------------- CSV Summary Only -----------------
+            # ----------------- CSV Summary -----------------
             if out_csv:
                 with open(out_csv, 'w', newline='', encoding='utf-8') as f:
                     writer = csv.DictWriter(f, fieldnames=['polygon', 'pos_masks', 'score'])
@@ -442,14 +453,13 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             else:
                 feedback.pushWarning('⚠️ No CSV output path provided; summary not saved.')
 
-            feedback.pushInfo('COMPLETE! Positive mask uses PURE 0/255 binary logic')
+            feedback.pushInfo('COMPLETE! Wrote 0/1 binary mask and int32 instance labels.')
             feedback.setProgress(100)
 
         return {
             self.OUTPUT_MASK: out_mask,
-            self.OUTPUT_OVER: out_over,
+            self.OUTPUT_INSTANCES: out_instances,
             self.OUTPUT_CSV: out_csv,
         }
-
 
 
