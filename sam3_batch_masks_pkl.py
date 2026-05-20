@@ -198,7 +198,7 @@ def write_rgb_tif_strict(input_path: str, output_path: str, rgb_hwc_uint8: np.nd
 
 
 # --------------------------------------------------------------------
-# ✅ PNG writers (non‑geospatial)
+# PNG writers (non‑geospatial)
 # --------------------------------------------------------------------
 def write_png_mask(output_path: str, mask_uint8_2d: np.ndarray):
     img = Image.fromarray(mask_uint8_2d.astype(np.uint8), mode="L")
@@ -217,7 +217,7 @@ def write_png_rgb(output_path: str, rgb_uint8_hwc: np.ndarray):
 
 
 # --------------------------------------------------------------------
-# ✅ Orientation logic
+# Orientation logic
 # --------------------------------------------------------------------
 def load_image_preserve_orientation(path: str, geospatial: bool):
     """
@@ -238,7 +238,7 @@ def load_image_preserve_orientation(path: str, geospatial: bool):
 
 
 # --------------------------------------------------------------------
-# ✅ Move objects to CUDA recursively
+# Move objects to CUDA recursively
 # --------------------------------------------------------------------
 def _move_obj_to_device(obj, device):
     visited = set()
@@ -281,7 +281,7 @@ def _move_obj_to_device(obj, device):
 
 
 # --------------------------------------------------------------------
-# ✅ Expand prompt list
+# Expand prompt list
 # --------------------------------------------------------------------
 def expand_prompt(prompt: str):
     if not prompt or not prompt.strip():
@@ -292,7 +292,7 @@ def expand_prompt(prompt: str):
 
 
 # --------------------------------------------------------------------
-# ✅ QGIS Processing Algorithm
+# QGIS Processing Algorithm
 # --------------------------------------------------------------------
 class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
 
@@ -358,7 +358,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
             type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
 
     # --------------------------------------------------------------------
-    # ✅ Core Processing
+    # Core Processing
     # --------------------------------------------------------------------
     def processAlgorithm(self, parameters, context, feedback):
 
@@ -405,10 +405,10 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
             img_path = os.path.join(input_dir, fname)
 
             try:
-                # ✅ Check if this file is geospatial
+                # Check if this file is geospatial
                 geo = is_geospatial_tiff(img_path)
 
-                # ✅ Load image with correct orientation rules
+                # Load image with correct orientation rules
                 image, image_np, Horig, Worig = load_image_preserve_orientation(img_path, geo)
 
                 all_masks = []
@@ -451,7 +451,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
                             all_scores.extend(np.ravel(scores))
 
                 # ==================================================================
-                # ✅ NO DETECTIONS → write empty rasters
+                # NO DETECTIONS → write empty rasters
                 # ==================================================================
                 if not all_masks:
                     feedback.pushInfo(f"[{idx+1}/{total}] {fname}: 0 instances")
@@ -490,7 +490,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
                     continue
 
                 # ==================================================================
-                # ✅ DETECTIONS → build label map
+                # DETECTIONS → build label map
                 # ==================================================================
                 masks = np.concatenate(all_masks, axis=0)
                 N, Hm, Wm = masks.shape
@@ -532,7 +532,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
                 base = os.path.splitext(fname)[0]
 
                 # ==================================================================
-                # ✅ OUTPUT WRITING (TIFF or PNG)
+                # OUTPUT WRITING (TIFF or PNG)
                 # ==================================================================
                 if geo:
                     inst_path = os.path.join(output_dir, f"{base}_instances.tif")
@@ -575,7 +575,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
                 feedback.setProgress(int(((idx + 1) / total) * 100))
 
         # ==================================================================
-        # ✅ Write summary CSV
+        # Write summary CSV
         # ==================================================================
         csv_path = os.path.join(output_dir, "summary.csv")
         try:
@@ -587,7 +587,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
         except Exception as e:
             feedback.pushInfo(f"⚠️ Failed to write CSV: {e}")
 
-        feedback.pushInfo("✅ Finished — outputs saved.")
+        feedback.pushInfo("Finished — outputs saved.")
 
         return {
             "SUCCESSFUL_COUNT": len([r for r in results if isinstance(r.get("mask_count"), int) and r["mask_count"] > 0]),
