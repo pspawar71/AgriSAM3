@@ -11,9 +11,6 @@ import numpy as np
 from PIL import Image, ImageFile
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
-
-import matplotlib
-matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 import rasterio
