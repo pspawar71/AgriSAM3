@@ -352,7 +352,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
             behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(
             self.POSITIVE_PROMPT, self.tr("Positive text prompt"),
-            defaultValue="soybean plants,green leaves,crop"))
+            defaultValue="plants"))
         self.addParameter(QgsProcessingParameterNumber(
             self.THRESHOLD, self.tr("Mask threshold"),
             type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
