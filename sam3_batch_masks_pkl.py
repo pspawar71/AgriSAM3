@@ -324,9 +324,6 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
     def group(self):
         return "AgriSAM3"
 
-    def groupId(self):
-        return "AgriSAM3"
-
     def shortHelpString(self):
         return self.tr(
             "Batch‑process images with a SAM3 model.\n"
