@@ -10,6 +10,8 @@ class AgriSAM3Provider(QgsProcessingProvider):
     def loadAlgorithms(self):
         self.addAlgorithm(SAM3PolygonPositiveOnly())
         self.addAlgorithm(RasterMaskMultiBand())
+        self.addAlgorithm(SAM3BatchMasksPKL())
+        self.addAlgorithm(SAM3SingleImagePKL())
 
     def id(self):
         return 'agrisam3'
