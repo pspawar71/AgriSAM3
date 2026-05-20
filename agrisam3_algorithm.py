@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageFile
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
+
 import rasterio
 from rasterio.windows import Window
 
@@ -90,7 +91,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     INPUT_POLY = 'INPUT_POLY'
     ONLY_SELECTED = 'ONLY_SELECTED'
     OUTPUT_MASK = 'OUTPUT_MASK'
-    OUTPUT_INSTANCES = 'OUTPUT_INSTANCES'
+    OUTPUT_INSTANCES = 'OUTPUT_INSTANCES'   
     MODEL_PKL = 'MODEL_PKL'
     POSITIVE_PROMPT = 'POSITIVE_PROMPT'
     THRESHOLD = 'THRESHOLD'
@@ -124,20 +125,21 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return 'AgriSAM3'
 
     def shortHelpString(self):
-        return """<h3> AgriSAM3 - SAM3 Segmentation (CSV only)</h3>
+        return """<h3> AgriSAM3 - SAM3 Segmentation (Binary + Instances + CSV)</h3>
 
         <b>INPUTS:</b><br/>
         • <b>RGB Raster</b> - GeoTIFF orthomosaic<br/>
         • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
         • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
         • <b>Positive Prompts</b> - `plants,vegetations` (comma = OR)<br/>
-        • <b>Threshold</b> - 0.0-1.0 (default: 0.5)<br/>
+        • <b>Threshold</b> - 0.0-1.0 (default: 0.3)<br/>
         <b>OUTPUTS:</b><br/>
-        • <b>positive_mask.tif</b> - Pure 0/1 binary mask<br/>
+        • <b>positive_mask.tif</b> - Pure 0/1 binary mask (float32)<br/>
         • <b>instances.tif</b> - Single-band Int32 instance labels (0=bg, 1..N=IDs)<br/>
-        • <b>summary.csv</b> - Per-plot statistics (CSV only, no GPKG)<br/>
+        • <b>summary.csv</b> - Per-plot statistics<br/>
         <b>FEATURES:</b><br/>
-        ✅ <b>BINARY</b> 0/1 output<br/>
+        ✅ <b>BINARY</b> 0/1 mask union<br/>
+        ✅ <b>INSTANCE LABEL</b> raster with unique IDs per detection<br/>
         ✅ <b>GPU Accelerated</b> (CUDA/FP16)<br/>
         ✅ <b>Multi-prompt</b> union (plants OR leaves)<br/>
         ✅ <b>Selected polygons</b> support"""
@@ -146,11 +148,11 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT_RASTER, 'Input RGB raster'))
         self.addParameter(QgsProcessingParameterVectorLayer(self.INPUT_POLY, 'Plot polygons'))
         self.addParameter(QgsProcessingParameterBoolean(self.ONLY_SELECTED, 'Use only selected polygons', defaultValue=False))
-        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Positive mask raster'))
+        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Positive mask raster (0/1, float32)'))
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_INSTANCES, 'Instance labels raster (int32)')) 
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Positive prompts', defaultValue='plants,leaves'))
-        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.5))
+        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.3))
         # Let the user pick an exact CSV file path (custom folder + filename)
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT_CSV, 'Summary CSV file', fileFilter='CSV files (*.csv)'))
 
@@ -162,7 +164,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         input_raster = self.parameterAsRasterLayer(parameters, self.INPUT_RASTER, context)
         poly_layer = self.parameterAsVectorLayer(parameters, self.INPUT_POLY, context)
         out_mask = self.parameterAsOutputLayer(parameters, self.OUTPUT_MASK, context)
-        out_instances = self.parameterAsOutputLayer(parameters, self.OUTPUT_INSTANCES, context)
+        out_instances = self.parameterAsOutputLayer(parameters, self.OUTPUT_INSTANCES, context)  
         out_csv = self.parameterAsFileOutput(parameters, self.OUTPUT_CSV, context)
         model_pkl = self.parameterAsString(parameters, self.MODEL_PKL, context)
         positive_prompt = self.parameterAsString(parameters, self.POSITIVE_PROMPT, context)
@@ -221,7 +223,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             transform = src.transform
 
             # GLOBAL ARRAYS - INITIALIZED TO 0
-            global_mask = np.zeros((height, width), dtype=np.uint8)    # Positive final (0/255)
+            global_mask = np.zeros((height, width), dtype=np.float32)   # Positive final (0/1)
             global_instances = np.zeros((height, width), dtype=np.int32)  # Instance labels (0=bg, 1..N)
             next_instance_id = 1  # global counter across all polygons/tiles
 
@@ -255,7 +257,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 request = QgsFeatureRequest().setFilterFids(selected_ids)
                 feats_iter = poly_layer.getFeatures(request)
                 total_feats = len(selected_ids)
-                feedback.pushInfo(f' Processing {total_feats} SELECTED polygons → 0/1 + instances')
+                feedback.pushInfo(f'Processing {total_feats} SELECTED polygons → 0/1 + instances')
             else:
                 feats_iter = poly_layer.getFeatures()
                 total_feats = poly_layer.featureCount()
@@ -430,7 +432,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             })
             with rasterio.open(out_mask, 'w', **mask_profile) as dst:
                 dst.write(global_mask.astype('float32'), 1)
-            feedback.pushInfo(f'Positive mask (0/1): {out_mask}')
+            feedback.pushInfo(f' Positive mask (0/1): {out_mask}')
 
             # INSTANCE LABELS (int32, 0=bg, 1..N=IDs)
             inst_profile = profile.copy()
@@ -441,7 +443,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             })
             with rasterio.open(out_instances, 'w', **inst_profile) as dst:
                 dst.write(global_instances.astype('int32'), 1)
-            feedback.pushInfo(f'Instance labels (int32): {out_instances}')
+            feedback.pushInfo(f' Instance labels (int32): {out_instances}')
 
             # ----------------- CSV Summary -----------------
             if out_csv:
@@ -461,5 +463,3 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             self.OUTPUT_INSTANCES: out_instances,
             self.OUTPUT_CSV: out_csv,
         }
-
-
