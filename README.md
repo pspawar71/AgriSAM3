@@ -183,7 +183,6 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 | **Input Raster** | Your high-res RGB Geotiff | `orthomosaic.tif` |
 | **Plot Polygons** | Vector layer containing the boundaries | `field_plots.shp` |
 | **Positive Prompt** | Keywords for what you want to detect | `plants, leaves` |
-| **Negative Prompt**| Keywords for what to remove | `soil, bare ground` |
 | **Threshold** | Confidence level (0.0 to 1.0) | `0.2` |
 
 <br />
@@ -212,9 +211,8 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 3. Select your Plot Grid layer from the dropdown menu.
 4. Load your SAM3 model (.pkl file) by clicking the "..." button and navigating to the model location.
 5. In the "Positive prompts" field, enter "plants" to detect vegetation.
-6. In the "Negative prompts" field, enter "soil" to exclude soil areas.
-7. Set the Binary threshold value to 0.200000 (this can be adjusted based on your needs).
-8. Click the "Run" button to execute the segmentation process.
+6. Set the Binary threshold value to 0.200000 (this can be adjusted based on your needs).
+7. Click the "Run" button to execute the segmentation process.
 
 <br />
 
@@ -226,9 +224,12 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 > The tool will generate three output files:
 
-* An overlay raster
-* A positive mask raster
-* A negative mask raster
+* positive_mask.tif - Pure 0/1 binary mask (float32)
+
+* instances.tif - Single-band Int32 instance labels (0=bg, 1..N=IDs)
+
+* summary.csv - Per-plot statistics
+
 
 <br />
 
