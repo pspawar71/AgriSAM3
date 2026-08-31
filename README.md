@@ -122,8 +122,15 @@ AgriSAM3 is a QGIS Processing plugin designed for high-precision agricultural se
 <br />
 
 ### Features
-* **Dual-Prompt Logic:** Separate fields for "Positive" (what to keep) and "Negative" (what to subtract).
-* **Three Outputs:** Generates a Final Positive Mask, a Negative Mask, and a Colorful Overlay.
+✅ BINARY 0/1 mask union
+
+✅ INSTANCE LABEL raster with unique IDs per detection
+
+✅ GPU Accelerated (CUDA/FP16)
+
+✅ Multi-prompt union (plants OR leaves)
+
+✅ Selected polygons support
 
 <br />
 
