@@ -9,7 +9,7 @@ from .agrisam3_single_file import SAM3SingleImagePKL
 class AgriSAM3Provider(QgsProcessingProvider):
     def loadAlgorithms(self):
         self.addAlgorithm(SAM3PolygonPositiveOnly())
-        self.addAlgorithm(RasterMaskMultiBand())
+        #self.addAlgorithm(RasterMaskMultiBand())
         self.addAlgorithm(SAM3BatchMasksPKL())
         self.addAlgorithm(SAM3SingleImagePKL())
 
