@@ -3,7 +3,7 @@ import os
 from qgis.core import QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
 from .agrisam3_algorithm import SAM3PolygonPositiveOnly
-from .RasterMask import RasterMaskMultiBand
+#from .RasterMask import RasterMaskMultiBand
 from .sam3_batch_masks_pkl import SAM3BatchMasksPKL
 from .agrisam3_single_file import SAM3SingleImagePKL 
 class AgriSAM3Provider(QgsProcessingProvider):
