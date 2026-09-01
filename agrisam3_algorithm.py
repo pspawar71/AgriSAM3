@@ -425,7 +425,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             mask_profile.update({
                 'count': 1,
                 'dtype': 'float32',
-                'nodata': 0
+                'nodata': None
             })
             with rasterio.open(out_mask, 'w', **mask_profile) as dst:
                 dst.write(global_mask.astype('float32'), 1)
