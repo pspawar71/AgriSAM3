@@ -245,9 +245,10 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 <br />
 
 <p align="center">
-  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_3.jpg">
+  <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/qgis_demo.gif"
+       alt="QGIS GeoAI workflow"
+       width="800">
 </p>
-
 <br />
 
 [Menu](#menu)
