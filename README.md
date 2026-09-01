@@ -206,7 +206,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 <br />
 
 <p align="center">
-  <img src="[https://github.com/pspawar71/Tutorial_Images/blob/master/Images/AgSImage_1.png]">
+  <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/AgSImage_1.png" alt="AgS Image 1">
 </p>
 
 <br />
