@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AgriSAM3 QGIS Processing Algorithm
+QGIS Processing: SAM 3 Polygon Segmentation
 
 Outputs
 -------
@@ -12,18 +12,24 @@ Outputs
    0 = background
    1...N = unique instance identifiers
 
-3. Masked multiband raster:
-   Original raster values where binary mask = 1
+3. RGB masked raster:
+   Original values from the first three raster bands where binary mask = 1
    NaN where binary mask = 0
-   Output datatype = float32
+   Output data type = float32
 
 4. CSV summary:
-   Per-polygon and per-prompt detection statistics
+   Per-polygon detection statistics
 
+Prompt processing
+-----------------
+- Comma-separated prompt terms are evaluated individually.
+- Masks are ranked by confidence only within the same prompt.
+- Confidence scores are not compared across different prompts.
+- All accepted masks contribute to the binary union.
+- Prompt groups are added to the instance raster in the entered order.
 """
 
 import csv
-import json
 import os
 import pickle
 
@@ -33,7 +39,7 @@ from PIL import Image, ImageFile
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 import rasterio
-from rasterio.features import geometry_mask
+from rasterio.enums import ColorInterp
 from rasterio.windows import Window
 
 import torch
@@ -42,7 +48,6 @@ import torch.nn as nn
 from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import (
-    QgsCoordinateTransform,
     QgsFeatureRequest,
     QgsProcessingAlgorithm,
     QgsProcessingFeedback,
@@ -81,7 +86,16 @@ def _move_obj_to_device(obj, device):
 
         if isinstance(value, nn.Module):
             try:
-                return value.to(device)
+                value = value.to(device)
+
+                for name, child in value.named_children():
+                    try:
+                        setattr(value, name, child.to(device))
+                    except Exception:
+                        pass
+
+                return value
+
             except Exception:
                 return value
 
@@ -107,14 +121,18 @@ def _move_obj_to_device(obj, device):
 
     for name, value in vars(obj).items():
         try:
-            setattr(obj, name, _move(value))
+            moved_value = _move(value)
+
+            if moved_value is not value:
+                setattr(obj, name, moved_value)
+
         except Exception:
             pass
 
 
 def _prepare_masks(masks):
     """
-    Convert SAM 3 masks to a NumPy array with shape [N, H, W].
+    Convert SAM 3 mask output to a NumPy array with shape [N, H, W].
     """
 
     if masks is None:
@@ -153,48 +171,49 @@ def _prepare_scores(scores):
     )
 
 
-def _binary_mask(mask, threshold, height, width):
+def _make_binary_mask(mask, threshold, target_height, target_width):
     """
     Convert one predicted mask to a Boolean mask.
 
     Boolean masks are used directly. Numeric masks are thresholded.
-    The mask is resized using nearest-neighbor interpolation if needed.
+    Masks are resized using nearest-neighbor interpolation if needed.
     """
 
     mask_array = np.asarray(mask)
 
     if mask_array.dtype == np.bool_:
-        binary = mask_array.copy()
+        mask_binary = mask_array.copy()
     else:
-        binary = mask_array > threshold
+        mask_binary = mask_array > threshold
 
-    if binary.shape != (height, width):
+    if mask_binary.shape != (target_height, target_width):
         mask_image = Image.fromarray(
-            binary.astype(np.uint8) * 255,
+            mask_binary.astype(np.uint8) * 255,
             mode="L",
         )
 
         mask_image = mask_image.resize(
-            (width, height),
+            (target_width, target_height),
             resample=Image.NEAREST,
         )
 
-        binary = np.asarray(mask_image) >= 128
+        mask_binary = np.asarray(mask_image) >= 128
 
-    return binary.astype(bool)
+    return mask_binary.astype(bool)
 
 
 def _confidence_order(
     masks,
     scores,
     prompt,
-    feature_id,
+    polygon_id,
     feedback,
 ):
     """
     Rank masks from highest to lowest confidence within one prompt.
 
-    If the mask and score counts differ, the original mask order is used.
+    If there is not exactly one score per mask, the original mask
+    order is used.
     """
 
     mask_count = masks.shape[0]
@@ -215,7 +234,7 @@ def _confidence_order(
         )
 
     feedback.pushWarning(
-        f'Polygon {feature_id}, prompt "{prompt}": '
+        f'Polygon {polygon_id}, prompt "{prompt}": '
         f"{mask_count} masks and {scores_array.size} scores were returned. "
         "The original mask order will be used."
     )
@@ -224,7 +243,7 @@ def _confidence_order(
 
 
 def _clean_profile(profile):
-    """Remove inherited raster settings that may conflict with outputs."""
+    """Remove inherited raster options that may conflict with outputs."""
 
     cleaned = profile.copy()
 
@@ -251,7 +270,7 @@ def _clean_profile(profile):
 class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
     INPUT_RASTER = "INPUT_RASTER"
-    INPUT_POLYGONS = "INPUT_POLYGONS"
+    INPUT_POLY = "INPUT_POLY"
     ONLY_SELECTED = "ONLY_SELECTED"
 
     MODEL_PKL = "MODEL_PKL"
@@ -262,10 +281,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     OUTPUT_INSTANCES = "OUTPUT_INSTANCES"
     OUTPUT_RGB_MASK = "OUTPUT_RGB_MASK"
     OUTPUT_CSV = "OUTPUT_CSV"
-
-    # -----------------------------------------------------------------
-    # Metadata
-    # -----------------------------------------------------------------
 
     def tr(self, text):
         return QCoreApplication.translate(
@@ -281,11 +296,14 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
     def displayName(self):
         return (
-            "SAM3 PlotSeg - Binary, Instances, "
-            "Masked Multiband Raster and CSV"
+            "SAM3 (PlotSeg) - Instances, Binary Mask, "
+            "RGB Mask and CSV"
         )
 
     def group(self):
+        return "AgriSAM3"
+
+    def groupId(self):
         return "AgriSAM3"
 
     def icon(self):
@@ -303,29 +321,30 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return """
         <h3>AgriSAM3 Plot-Level Segmentation</h3>
 
+        <b>Prompt processing</b><br/>
+        Comma-separated terms are evaluated individually.
+        Masks are ranked by confidence only within the same prompt.
+        Scores are not compared across different prompts.<br/><br/>
+
         <b>Outputs</b><br/>
         1. Binary mask with values 0 and 1<br/>
         2. Int32 instance-label raster<br/>
-        3. Float32 masked multiband raster with NaN background<br/>
-        4. Per-polygon and per-prompt CSV summary
+        3. Float32 three-band RGB raster with NaN background<br/>
+        4. Per-polygon CSV summary
         """
-
-    # -----------------------------------------------------------------
-    # Parameters
-    # -----------------------------------------------------------------
 
     def initAlgorithm(self, config=None):
 
         self.addParameter(
             QgsProcessingParameterRasterLayer(
                 self.INPUT_RASTER,
-                self.tr("Input RGB or multiband raster"),
+                self.tr("Input RGB raster"),
             )
         )
 
         self.addParameter(
             QgsProcessingParameterVectorLayer(
-                self.INPUT_POLYGONS,
+                self.INPUT_POLY,
                 self.tr("Plot polygons"),
             )
         )
@@ -349,7 +368,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(
             QgsProcessingParameterString(
                 self.POSITIVE_PROMPT,
-                self.tr("Text prompt terms"),
+                self.tr("Text prompts"),
                 defaultValue="plants,leaves",
             )
         )
@@ -368,7 +387,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(
             QgsProcessingParameterRasterDestination(
                 self.OUTPUT_MASK,
-                self.tr("Binary mask raster"),
+                self.tr("Binary mask raster (0/1)"),
             )
         )
 
@@ -382,21 +401,17 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(
             QgsProcessingParameterRasterDestination(
                 self.OUTPUT_RGB_MASK,
-                self.tr("Masked multiband raster"),
+                self.tr("RGB masked raster"),
             )
         )
 
         self.addParameter(
             QgsProcessingParameterFileDestination(
                 self.OUTPUT_CSV,
-                self.tr("Summary CSV"),
+                self.tr("Summary CSV file"),
                 fileFilter="CSV files (*.csv)",
             )
         )
-
-    # -----------------------------------------------------------------
-    # Main processing
-    # -----------------------------------------------------------------
 
     def processAlgorithm(
         self,
@@ -414,18 +429,18 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             return {}
 
         # -------------------------------------------------------------
-        # Read parameters
+        # Read processing parameters
         # -------------------------------------------------------------
 
-        raster_layer = self.parameterAsRasterLayer(
+        input_raster = self.parameterAsRasterLayer(
             parameters,
             self.INPUT_RASTER,
             context,
         )
 
-        polygon_layer = self.parameterAsVectorLayer(
+        poly_layer = self.parameterAsVectorLayer(
             parameters,
-            self.INPUT_POLYGONS,
+            self.INPUT_POLY,
             context,
         )
 
@@ -435,13 +450,13 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             context,
         )
 
-        model_path = self.parameterAsString(
+        model_pkl = self.parameterAsString(
             parameters,
             self.MODEL_PKL,
             context,
         )
 
-        prompt_text = self.parameterAsString(
+        positive_prompt = self.parameterAsString(
             parameters,
             self.POSITIVE_PROMPT,
             context,
@@ -453,51 +468,51 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             context,
         )
 
-        output_mask = self.parameterAsOutputLayer(
+        out_mask = self.parameterAsOutputLayer(
             parameters,
             self.OUTPUT_MASK,
             context,
         )
 
-        output_instances = self.parameterAsOutputLayer(
+        out_instances = self.parameterAsOutputLayer(
             parameters,
             self.OUTPUT_INSTANCES,
             context,
         )
 
-        output_rgb_mask = self.parameterAsOutputLayer(
+        out_rgb_mask = self.parameterAsOutputLayer(
             parameters,
             self.OUTPUT_RGB_MASK,
             context,
         )
 
-        output_csv = self.parameterAsFileOutput(
+        out_csv = self.parameterAsFileOutput(
             parameters,
             self.OUTPUT_CSV,
             context,
         )
 
         # -------------------------------------------------------------
-        # Validate parameters
+        # Validate inputs
         # -------------------------------------------------------------
 
-        if raster_layer is None:
+        if input_raster is None:
             feedback.reportError(
-                "Input raster is missing.",
+                "The input raster is missing.",
                 fatalError=True,
             )
             return {}
 
-        if polygon_layer is None:
+        if poly_layer is None:
             feedback.reportError(
-                "Polygon layer is missing.",
+                "The polygon layer is missing.",
                 fatalError=True,
             )
             return {}
 
-        if not model_path or not os.path.exists(model_path):
+        if not model_pkl or not os.path.exists(model_pkl):
             feedback.reportError(
-                f"Model file was not found: {model_path}",
+                f"Model file was not found: {model_pkl}",
                 fatalError=True,
             )
             return {}
@@ -509,35 +524,43 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             )
             return {}
 
-        prompts = [
+        # Split comma-separated input into individual prompt terms.
+        positive_prompts = [
             prompt.strip()
-            for prompt in prompt_text.split(",")
+            for prompt in positive_prompt.split(",")
             if prompt.strip()
         ]
 
-        # Remove duplicate prompts while preserving entered order.
-        prompts = list(dict.fromkeys(prompts))
+        # Remove duplicates while preserving input order.
+        positive_prompts = list(
+            dict.fromkeys(positive_prompts)
+        )
 
-        if not prompts:
+        if not positive_prompts:
             feedback.reportError(
                 "At least one text prompt is required.",
                 fatalError=True,
             )
             return {}
 
-        feedback.pushInfo(f"Prompt terms: {prompts}")
         feedback.pushInfo(
-            "Prompt terms will be evaluated individually."
+            f"Positive prompts: {positive_prompts}"
         )
+
+        feedback.pushInfo(
+            "Prompts will be submitted to SAM 3 individually."
+        )
+
         feedback.pushInfo(
             "Masks will be ranked by confidence within each prompt."
         )
+
         feedback.pushInfo(
             "Confidence scores will not be compared across prompts."
         )
 
-        if output_csv:
-            csv_directory = os.path.dirname(output_csv)
+        if out_csv:
+            csv_directory = os.path.dirname(out_csv)
 
             if csv_directory:
                 os.makedirs(
@@ -549,10 +572,12 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         # Load SAM 3 model
         # -------------------------------------------------------------
 
-        feedback.pushInfo(f"Loading model: {model_path}")
+        feedback.pushInfo(
+            f"Loading SAM 3 model: {model_pkl}"
+        )
 
         try:
-            with open(model_path, "rb") as model_file:
+            with open(model_pkl, "rb") as model_file:
                 model = pickle.load(model_file)
 
         except Exception as error:
@@ -566,7 +591,9 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             "cuda" if torch.cuda.is_available() else "cpu"
         )
 
-        feedback.pushInfo(f"Device: {device}")
+        feedback.pushInfo(
+            f"Using device: {device}"
+        )
 
         model.to(device).eval()
 
@@ -603,7 +630,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         # -------------------------------------------------------------
 
         if only_selected:
-            selected_ids = polygon_layer.selectedFeatureIds()
+            selected_ids = poly_layer.selectedFeatureIds()
 
             if not selected_ids:
                 feedback.reportError(
@@ -616,90 +643,63 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 selected_ids
             )
 
-            feature_iterator = polygon_layer.getFeatures(
+            feats_iter = poly_layer.getFeatures(
                 request
             )
 
-            total_features = len(selected_ids)
-
-        else:
-            feature_iterator = polygon_layer.getFeatures()
-            total_features = polygon_layer.featureCount()
-
-        feedback.pushInfo(
-            f"Number of polygons: {total_features}"
-        )
-
-        # -------------------------------------------------------------
-        # CRS transformation
-        # -------------------------------------------------------------
-
-        raster_crs = raster_layer.crs()
-        polygon_crs = polygon_layer.crs()
-
-        coordinate_transform = None
-
-        if (
-            raster_crs.isValid()
-            and polygon_crs.isValid()
-            and raster_crs != polygon_crs
-        ):
-            coordinate_transform = QgsCoordinateTransform(
-                polygon_crs,
-                raster_crs,
-                context.transformContext(),
-            )
+            total_feats = len(selected_ids)
 
             feedback.pushInfo(
-                "Polygon geometries will be transformed to the "
-                "input raster CRS."
+                f"Processing {total_feats} selected polygons."
             )
 
-        # -------------------------------------------------------------
-        # Summary containers
-        # -------------------------------------------------------------
+        else:
+            feats_iter = poly_layer.getFeatures()
+            total_feats = poly_layer.featureCount()
 
-        csv_rows = []
+            feedback.pushInfo(
+                f"Processing {total_feats} polygons."
+            )
 
-        statistics = {
-            "processed_polygons": 0,
-            "successful_polygons": 0,
-            "empty_polygons": 0,
-            "detected_masks": 0,
+        results = []
+
+        stats = {
+            "total": 0,
+            "success": 0,
+            "zero_masks": 0,
+            "total_masks": 0,
         }
 
-        raster_path = raster_layer.source().split("|")[0]
-
-        next_instance_id = 1
+        raster_path = input_raster.source().split("|")[0]
 
         # -------------------------------------------------------------
-        # Open input raster
+        # Open source raster
         # -------------------------------------------------------------
 
-        with rasterio.open(raster_path) as source:
+        with rasterio.open(raster_path) as src:
 
-            raster_width = source.width
-            raster_height = source.height
-            source_profile = source.profile.copy()
-            raster_transform = source.transform
+            width = src.width
+            height = src.height
+            profile = src.profile.copy()
+            transform = src.transform
 
-            global_binary = np.zeros(
-                (raster_height, raster_width),
-                dtype=np.uint8,
+            global_mask = np.zeros(
+                (height, width),
+                dtype=np.float32,
             )
 
             global_instances = np.zeros(
-                (raster_height, raster_width),
+                (height, width),
                 dtype=np.int32,
             )
+
+            next_instance_id = 1
 
             # ---------------------------------------------------------
             # Process polygons
             # ---------------------------------------------------------
 
-            for feature_index, feature in enumerate(
-                feature_iterator
-            ):
+            for idx, feat in enumerate(feats_iter):
 
                 if feedback.isCanceled():
                     feedback.pushInfo(
@@ -707,50 +707,39 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                     )
                     break
 
-                if total_features > 0:
+                if total_feats > 0:
                     feedback.setProgress(
-                        int(
-                            feature_index
-                            / total_features
-                            * 100
-                        )
+                        int((idx / total_feats) * 100)
                     )
 
-                feature_id = feature.id()
-                statistics["processed_polygons"] += 1
+                feat_id = feat.id()
+                stats["total"] += 1
 
                 try:
-                    geometry = feature.geometry()
+                    geom = feat.geometry()
 
-                    if geometry is None or geometry.isEmpty():
+                    if geom is None or geom.isEmpty():
                         feedback.pushWarning(
-                            f"Polygon {feature_id} is empty."
+                            f"Skipped polygon {feat_id}: "
+                            "empty geometry."
                         )
                         continue
 
-                    # Work on a geometry copy.
-                    geometry = geometry.clone()
-
-                    if coordinate_transform is not None:
-                        geometry.transform(
-                            coordinate_transform
-                        )
-
-                    bounding_box = geometry.boundingBox()
+                    bbox = geom.boundingBox()
 
                     col_min_f, row_min_f = (
-                        ~raster_transform
+                        ~transform
                         * (
-                            bounding_box.xMinimum(),
-                            bounding_box.yMaximum(),
+                            bbox.xMinimum(),
+                            bbox.yMaximum(),
                         )
                     )
 
                     col_max_f, row_max_f = (
-                        ~raster_transform
+                        ~transform
                         * (
-                            bounding_box.xMaximum(),
-                            bounding_box.yMinimum(),
+                            bbox.xMaximum(),
+                            bbox.yMinimum(),
                         )
                     )
 
@@ -765,12 +754,12 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                     )
 
                     col_max = min(
-                        raster_width,
+                        width,
                         int(np.ceil(col_max_f)),
                     )
 
                     row_max = min(
-                        raster_height,
+                        height,
                         int(np.ceil(row_max_f)),
                     )
 
@@ -779,15 +768,15 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                     if tile_width <= 0 or tile_height <= 0:
                         feedback.pushWarning(
-                            f"Polygon {feature_id} has an invalid extent."
+                            f"Skipped polygon {feat_id}: "
+                            "invalid bounding box."
                         )
                         continue
 
                     feedback.pushInfo(
-                        f"Polygon {feature_index + 1}/"
-                        f"{total_features}, "
-                        f"ID {feature_id}, "
-                        f"tile {tile_width} x {tile_height}"
+                        f"Polygon {idx + 1}/{total_feats} "
+                        f"(ID: {feat_id}), "
+                        f"tile: {tile_width} x {tile_height}"
                     )
 
                     window = Window(
@@ -797,21 +786,18 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                         tile_height,
                     )
 
-                    window_transform = (
-                        source.window_transform(window)
-                    )
-
-                    tile_data = source.read(
+                    tile_data = src.read(
                         window=window,
-                        boundless=False,
+                        boundless=True,
+                        fill_value=0,
                     )
 
                     # -------------------------------------------------
-                    # Convert raster tile to uint8 RGB for SAM 3
+                    # Convert tile to RGB for SAM 3
                     # -------------------------------------------------
 
                     if tile_data.shape[0] >= 3:
-                        rgb_chw = np.clip(
+                        rgb = np.clip(
                             tile_data[:3],
                             0,
                             255,
@@ -824,7 +810,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                             255,
                         ).astype(np.uint8)
 
-                        rgb_chw = np.repeat(
+                        rgb = np.repeat(
                             one_band,
                             3,
                             axis=0,
@@ -832,13 +818,13 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                     else:
                         feedback.pushWarning(
-                            f"Polygon {feature_id}: "
+                            f"Polygon {feat_id}: "
                             "no readable raster bands."
                         )
                         continue
 
                     rgb_tile = np.transpose(
-                        rgb_chw,
+                        rgb,
                         (1, 2, 0),
                     )
 
@@ -847,25 +833,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                         mode="RGB",
                     )
 
-                    # -------------------------------------------------
-                    # Rasterize polygon within tile
-                    # -------------------------------------------------
-
-                    polygon_shape = json.loads(
-                        geometry.asJson()
-                    )
-
-                    inside_polygon = geometry_mask(
-                        [polygon_shape],
-                        out_shape=(
-                            tile_height,
-                            tile_width,
-                        ),
-                        transform=window_transform,
-                        invert=True,
-                        all_touched=False,
-                    )
-
+                    # Store masks and scores separately by prompt.
                     prompt_results = []
 
                     # -------------------------------------------------
@@ -878,13 +846,13 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                             tile_image
                         )
 
-                        for prompt in prompts:
+                        for prompt in positive_prompts:
 
                             if feedback.isCanceled():
                                 raise KeyboardInterrupt
 
                             feedback.pushInfo(
-                                f'  Evaluating prompt: "{prompt}"'
+                                f'  Prompt: "{prompt}"'
                             )
 
                             with torch.autocast(
@@ -914,16 +882,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                                 feedback.pushInfo(
                                     "    No masks detected."
                                 )
-
-                                csv_rows.append(
-                                    {
-                                        "polygon": feature_id,
-                                        "prompt": prompt,
-                                        "mask_count": 0,
-                                        "mean_score": "none",
-                                    }
-                                )
-
                                 continue
 
                             prompt_results.append(
@@ -934,41 +892,26 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                                 }
                             )
 
-                            finite_scores = scores[
-                                np.isfinite(scores)
-                            ]
-
-                            if finite_scores.size > 0:
-                                mean_prompt_score = float(
-                                    np.mean(finite_scores)
-                                )
-                            else:
-                                mean_prompt_score = float(
-                                    "nan"
-                                )
-
-                            csv_rows.append(
-                                {
-                                    "polygon": feature_id,
-                                    "prompt": prompt,
-                                    "mask_count": int(
-                                        masks.shape[0]
-                                    ),
-                                    "mean_score": (
-                                        round(
-                                            mean_prompt_score,
-                                            4,
-                                        )
-                                        if np.isfinite(
-                                            mean_prompt_score
-                                        )
-                                        else "nan"
-                                    ),
-                                }
+                            feedback.pushInfo(
+                                f"    Detected "
+                                f"{masks.shape[0]} mask(s)."
                             )
 
+                    # -------------------------------------------------
+                    # No detections for this polygon
+                    # -------------------------------------------------
+
                     if not prompt_results:
-                        statistics["empty_polygons"] += 1
+                        stats["zero_masks"] += 1
+
+                        results.append(
+                            {
+                                "polygon": feat_id,
+                                "pos_masks": 0,
+                                "score": "none",
+                            }
+                        )
+
                         continue
 
                     row_slice = slice(
@@ -991,60 +934,68 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                         dtype=np.uint8,
                     )
 
-                    polygon_detection_count = 0
+                    polygon_mask_count = 0
+                    polygon_scores = []
 
                     # -------------------------------------------------
-                    # Process each prompt individually
+                    # Process each prompt independently
                     # -------------------------------------------------
 
                     for prompt_result in prompt_results:
 
                         prompt = prompt_result["prompt"]
-                        masks = prompt_result["masks"]
-                        scores = prompt_result["scores"]
+                        prompt_masks = prompt_result["masks"]
+                        prompt_scores = prompt_result["scores"]
 
-                        polygon_detection_count += (
-                            masks.shape[0]
+                        number_of_masks = (
+                            prompt_masks.shape[0]
                         )
 
-                        # Rank masks only within this prompt.
+                        polygon_mask_count += (
+                            number_of_masks
+                        )
+
+                        if prompt_scores.size > 0:
+                            finite_scores = prompt_scores[
+                                np.isfinite(prompt_scores)
+                            ]
+
+                            if finite_scores.size > 0:
+                                polygon_scores.extend(
+                                    finite_scores.tolist()
+                                )
+
+                        # Rank masks only within the current prompt.
                         order = _confidence_order(
-                            masks=masks,
-                            scores=scores,
+                            masks=prompt_masks,
+                            scores=prompt_scores,
                             prompt=prompt,
-                            feature_id=feature_id,
+                            polygon_id=feat_id,
                             feedback=feedback,
                         )
 
+                        # ---------------------------------------------
+                        # Process highest-confidence masks first
+                        # ---------------------------------------------
+
                         for mask_index in order:
 
-                            predicted_mask = _binary_mask(
-                                mask=masks[mask_index],
+                            mask_binary = _make_binary_mask(
+                                mask=prompt_masks[mask_index],
                                 threshold=threshold,
-                                height=tile_height,
-                                width=tile_width,
+                                target_height=tile_height,
+                                target_width=tile_width,
                             )
 
-                            # Limit output to the plot polygon.
-                            predicted_mask &= inside_polygon
-
-                            # Add all foreground pixels to the
-                            # binary semantic union.
+                            # Add all foreground pixels to binary union.
                             tile_union |= (
-                                predicted_mask.astype(
-                                    np.uint8
-                                )
+                                mask_binary.astype(np.uint8)
                             )
 
-                            # Masks are confidence-ranked within
-                            # the current prompt. Higher-confidence
-                            # masks receive overlapping pixels first.
+                            # Assign only previously unlabeled pixels.
                             new_pixels = (
-                                predicted_mask
-                                & (
-                                    tile_instance_target
-                                    == 0
-                                )
+                                mask_binary
+                                & (tile_instance_target == 0)
                             )
 
                             if np.any(new_pixels):
@@ -1054,25 +1005,43 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                                 next_instance_id += 1
 
-                    # Add plot result to global binary raster.
-                    global_binary[
+                    # -------------------------------------------------
+                    # Add tile result to global binary mask
+                    # -------------------------------------------------
+
+                    global_mask[
                         row_slice,
                         col_slice,
                     ] = np.maximum(
-                        global_binary[
+                        global_mask[
                             row_slice,
                             col_slice,
                         ],
-                        tile_union,
+                        tile_union.astype(np.float32),
                     )
 
-                    statistics[
-                        "successful_polygons"
-                    ] += 1
+                    mean_score = (
+                        float(np.mean(polygon_scores))
+                        if polygon_scores
+                        else float("nan")
+                    )
 
-                    statistics[
-                        "detected_masks"
-                    ] += polygon_detection_count
+                    stats["success"] += 1
+                    stats["total_masks"] += (
+                        polygon_mask_count
+                    )
+
+                    results.append(
+                        {
+                            "polygon": feat_id,
+                            "pos_masks": polygon_mask_count,
+                            "score": (
+                                round(mean_score, 4)
+                                if np.isfinite(mean_score)
+                                else "nan"
+                            ),
+                        }
+                    )
 
                 except KeyboardInterrupt:
                     feedback.pushInfo(
@@ -1082,57 +1051,91 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                 except Exception as error:
                     feedback.pushWarning(
-                        f"Polygon {feature_id} failed: "
+                        f"Polygon {feat_id} failed: "
                         f"{str(error)[:300]}"
                     )
 
-            # ---------------------------------------------------------
+                    continue
+                               # =========================================================
+            # Processing summary before writing outputs
+            # =========================================================
+
+            feedback.pushInfo("=" * 60)
+            feedback.pushInfo(
+                "Processing Summary"
+            )
+
+            feedback.pushInfo(
+                f'Total polygons: {stats["total"]}'
+            )
+
+            feedback.pushInfo(
+                f'Successful polygons: {stats["success"]}'
+            )
+
+            feedback.pushInfo(
+                f'Polygons without masks: '
+                f'{stats["zero_masks"]}'
+            )
+
+            feedback.pushInfo(
+                f'Total detected masks: '
+                f'{stats["total_masks"]}'
+            )
+
+            feedback.pushInfo(
+                f"Assigned instances: "
+                f"{next_instance_id - 1}"
+            )
+
+            # =========================================================
             # Write binary mask
-            # ---------------------------------------------------------
+            # =========================================================
 
             binary_profile = _clean_profile(
-                source_profile
+                profile
             )
 
             binary_profile.update(
                 {
                     "driver": "GTiff",
-                    "height": raster_height,
-                    "width": raster_width,
+                    "height": height,
+                    "width": width,
                     "count": 1,
-                    "dtype": "uint8",
-                    "nodata": 0,
+                    "dtype": "float32",
+                    "nodata": None,
                     "compress": "lzw",
                 }
             )
 
             with rasterio.open(
-                output_mask,
+                out_mask,
                 "w",
                 **binary_profile,
             ) as destination:
+
                 destination.write(
-                    global_binary.astype(np.uint8),
+                    global_mask.astype(np.float32),
                     1,
                 )
 
             feedback.pushInfo(
-                f"Binary mask written: {output_mask}"
+                f"Binary mask written: {out_mask}"
             )
 
-            # ---------------------------------------------------------
-            # Write instance raster
-            # ---------------------------------------------------------
+            # =========================================================
+            # Write instance-label raster
+            # =========================================================
 
             instance_profile = _clean_profile(
-                source_profile
+                profile
             )
 
             instance_profile.update(
                 {
                     "driver": "GTiff",
-                    "height": raster_height,
-                    "width": raster_width,
+                    "height": height,
+                    "width": width,
                     "count": 1,
                     "dtype": "int32",
                     "nodata": 0,
@@ -1141,10 +1144,11 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             )
 
             with rasterio.open(
-                output_instances,
+                out_instances,
                 "w",
                 **instance_profile,
             ) as destination:
+
                 destination.write(
                     global_instances.astype(np.int32),
                     1,
@@ -1152,147 +1156,177 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
             feedback.pushInfo(
                 f"Instance raster written: "
-                f"{output_instances}"
+                f"{out_instances}"
             )
 
-            # ---------------------------------------------------------
-            # Generate masked multiband raster
-            # ---------------------------------------------------------
+            # =========================================================
+            # Generate RGB masked raster
+            # =========================================================
 
             feedback.pushInfo(
-                "Generating masked multiband raster."
+                "Generating RGB masked raster."
             )
 
-            original_data = source.read()
-            number_of_bands = source.count
+            # Use the first three input bands as RGB.
+            if src.count >= 3:
+                original_rgb = src.read(
+                    indexes=[1, 2, 3]
+                ).astype(np.float32)
 
-            inclusion_mask = global_binary == 1
+            elif src.count == 1:
+                first_band = src.read(
+                    1
+                ).astype(np.float32)
 
-            # Keep source values where mask = 1.
-            # Assign NaN where mask = 0.
-            masked_data = np.where(
+                original_rgb = np.stack(
+                    [
+                        first_band,
+                        first_band,
+                        first_band,
+                    ],
+                    axis=0,
+                )
+
+            else:
+                feedback.reportError(
+                    "The source raster contains no "
+                    "readable RGB bands.",
+                    fatalError=True,
+                )
+                return {}
+
+            inclusion_mask = global_mask == 1
+
+            foreground_pixels = int(
+                np.count_nonzero(inclusion_mask)
+            )
+
+            feedback.pushInfo(
+                f"Foreground pixels in RGB mask: "
+                f"{foreground_pixels}"
+            )
+
+            if foreground_pixels == 0:
+                feedback.pushWarning(
+                    "The binary mask contains no foreground pixels. "
+                    "The RGB masked raster will contain only NoData."
+                )
+
+            # Keep original RGB values inside the mask.
+            # Set pixels outside the mask to NaN.
+            masked_rgb = np.where(
                 inclusion_mask[np.newaxis, :, :],
-                original_data.astype(np.float32),
+                original_rgb,
                 np.nan,
             ).astype(np.float32)
 
-            feedback.pushInfo(
-                f"Masked raster contains "
-                f"{number_of_bands} band(s)."
-            )
-
-            for band_index in range(number_of_bands):
+            for band_index in range(3):
                 valid_count = int(
                     np.count_nonzero(
                         np.isfinite(
-                            masked_data[band_index]
+                            masked_rgb[band_index]
                         )
                     )
                 )
 
                 feedback.pushInfo(
-                    f"Band {band_index + 1}: "
-                    f"{valid_count} valid masked pixels"
+                    f"RGB band {band_index + 1}: "
+                    f"{valid_count} valid pixels"
                 )
 
-            masked_profile = _clean_profile(
-                source_profile
+            rgb_profile = _clean_profile(
+                profile
             )
 
-            masked_profile.update(
+            rgb_profile.update(
                 {
                     "driver": "GTiff",
-                    "height": raster_height,
-                    "width": raster_width,
-                    "count": number_of_bands,
+                    "height": height,
+                    "width": width,
+                    "count": 3,
                     "dtype": "float32",
                     "nodata": np.nan,
                     "compress": "lzw",
                     "interleave": "band",
+                    "photometric": "RGB",
                 }
             )
 
-            source_colorinterp = source.colorinterp
-
-            # ---------------------------------------------------------
-            # Write masked multiband raster
-            # ---------------------------------------------------------
+            # =========================================================
+            # Write RGB masked raster with NaN background
+            # =========================================================
 
             try:
                 with rasterio.open(
-                    output_rgb_mask,
+                    out_rgb_mask,
                     "w",
-                    **masked_profile,
+                    **rgb_profile,
                 ) as destination:
 
-                    destination.write(masked_data)
+                    destination.write(
+                        masked_rgb
+                    )
 
-                    if (
-                        source_colorinterp
-                        and len(source_colorinterp)
-                        == number_of_bands
-                    ):
-                        destination.colorinterp = (
-                            source_colorinterp
-                        )
+                    destination.colorinterp = (
+                        ColorInterp.red,
+                        ColorInterp.green,
+                        ColorInterp.blue,
+                    )
 
             except Exception as error:
                 feedback.pushWarning(
                     "NaN NoData could not be written. "
-                    "Using -9999 as the NoData value. "
-                    f"Original error: {str(error)[:150]}"
+                    "Using -9999 instead. "
+                    f"Reason: {str(error)[:150]}"
                 )
 
                 fallback_nodata = -9999.0
 
-                masked_data_fallback = np.where(
-                    np.isnan(masked_data),
+                masked_rgb_fallback = np.where(
+                    np.isnan(masked_rgb),
                     fallback_nodata,
-                    masked_data,
+                    masked_rgb,
                 ).astype(np.float32)
 
-                masked_profile["nodata"] = (
+                rgb_profile["nodata"] = (
                     fallback_nodata
                 )
 
-                # Remove a partial output before retrying.
-                if os.path.exists(output_rgb_mask):
+                # Remove a partially written output before retrying.
+                if os.path.exists(out_rgb_mask):
                     try:
-                        os.remove(output_rgb_mask)
+                        os.remove(out_rgb_mask)
                     except Exception:
                         pass
 
                 with rasterio.open(
-                    output_rgb_mask,
+                    out_rgb_mask,
                     "w",
-                    **masked_profile,
+                    **rgb_profile,
                 ) as destination:
 
                     destination.write(
-                        masked_data_fallback
+                        masked_rgb_fallback
                     )
 
-                    if (
-                        source_colorinterp
-                        and len(source_colorinterp)
-                        == number_of_bands
-                    ):
-                        destination.colorinterp = (
-                            source_colorinterp
-                        )
+                    destination.colorinterp = (
+                        ColorInterp.red,
+                        ColorInterp.green,
+                        ColorInterp.blue,
+                    )
 
             feedback.pushInfo(
-                f"Masked multiband raster written: "
-                f"{output_rgb_mask}"
+                f"RGB masked raster written: "
+                f"{out_rgb_mask}"
             )
 
-        # -------------------------------------------------------------
+        # =============================================================
         # Write CSV summary
-        # -------------------------------------------------------------
+        # =============================================================
 
-        if output_csv:
+        if out_csv:
             with open(
-                output_csv,
+                out_csv,
                 "w",
                 newline="",
                 encoding="utf-8",
@@ -1300,9 +1334,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
 
                 fieldnames = [
                     "polygon",
-                    "prompt",
-                    "mask_count",
-                    "mean_score",
+                    "pos_masks",
+                    "score",
                 ]
 
                 writer = csv.DictWriter(
@@ -1311,49 +1344,29 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                 )
 
                 writer.writeheader()
-                writer.writerows(csv_rows)
+                writer.writerows(results)
 
             feedback.pushInfo(
-                f"CSV summary written: {output_csv}"
+                f"CSV summary written: {out_csv}"
             )
 
-        # -------------------------------------------------------------
-        # Processing summary
-        # -------------------------------------------------------------
-
-        feedback.pushInfo("=" * 60)
-        feedback.pushInfo("Processing summary")
+        else:
+            feedback.pushWarning(
+                "No CSV output path was provided."
+            )
 
         feedback.pushInfo(
-            f'Processed polygons: '
-            f'{statistics["processed_polygons"]}'
-        )
-
-        feedback.pushInfo(
-            f'Successful polygons: '
-            f'{statistics["successful_polygons"]}'
-        )
-
-        feedback.pushInfo(
-            f'Polygons without detections: '
-            f'{statistics["empty_polygons"]}'
-        )
-
-        feedback.pushInfo(
-            f'Detected masks: '
-            f'{statistics["detected_masks"]}'
-        )
-
-        feedback.pushInfo(
-            f"Assigned instances: "
-            f"{next_instance_id - 1}"
+            "Processing completed successfully."
         )
 
         feedback.setProgress(100)
 
         return {
-            self.OUTPUT_MASK: output_mask,
-            self.OUTPUT_INSTANCES: output_instances,
-            self.OUTPUT_RGB_MASK: output_rgb_mask,
-            self.OUTPUT_CSV: output_csv,
+            self.OUTPUT_MASK: out_mask,
+            self.OUTPUT_INSTANCES: out_instances,
+            self.OUTPUT_RGB_MASK: out_rgb_mask,
+            self.OUTPUT_CSV: out_csv,
         }
+                   
+
+   
