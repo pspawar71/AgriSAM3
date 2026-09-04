@@ -299,10 +299,36 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
 
         if all_masks:
             masks = np.concatenate(all_masks, axis=0)
-            for i, m in enumerate(masks):
+            scores = np.asarray(all_scores, dtype=np.float32)
+            if scores.size == masks.shapesafe_scores = np.nan_to_num(
+                scores,
+                nan=-np.inf,
+                posinf=-np.inf,
+                neginf=-np.inf,
+                )
+            order = np.argsort(-safe_scores, kind="stable")
+        else:
+            feedback.pushWarning(
+                f"Found {masks.shape[0]} masks but {scores.size} scores. "
+                "Using the original mask order."
+                )
+            order = np.arange(masks.shape[0])
+
+        next_instance_id = 1
+        for mask_index in order:
+            m = masks[mask_index]
+            if m.dtype == np.bool_:
+                mb = m
+            else:
                 mb = m > threshold
-                union01 |= mb
-                label_map[mb & (label_map == 0)] = i + 1
+
+            union01 |= mb.astype(np.uint8)
+            
+            new_pixels = mb & (label_map == 0)
+
+            if np.any(new_pixels):
+                label_map[new_pixels] = next_instance_id
+                next_instance_id += 1
 
         union_u8 = union01.astype(np.uint8) * 255
         veg_rgb = image_np * union01[..., None]
