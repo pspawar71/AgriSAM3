@@ -4,31 +4,32 @@ QGIS Processing: SAM3 Single Image from .pkl
 
 Outputs
 -------
-1. Instance-label raster:
+1. Instance raster:
    - 0 = background
-   - 1...N = unique instance identifiers
+   - Positive integers = unique instance labels
 
-2. Binary semantic mask:
+2. Binary mask:
    - 0 = background
    - 255 = detected foreground
 
-3. RGB masked image:
+3. RGB mask:
    - Original RGB values for detected foreground
    - Black background
 
-Prompt processing
------------------
-- Comma-separated prompt terms are evaluated individually.
-- Masks are ranked by confidence only within each prompt.
-- Confidence scores are not compared across different prompts.
-- Prompt groups are added to the instance map in the entered order.
-- All predicted masks contribute to the binary semantic union.
+Processing logic
+----------------
+- Comma-separated prompt terms are submitted to SAM3 individually.
+- Masks and confidence scores from all prompt terms are collected.
+- All collected masks are ranked together by confidence score.
+- Masks are processed from highest to lowest confidence.
+- Overlapping pixels are assigned to the first ranked mask that claims them.
+- The binary mask is the logical union of all retained masks.
 
 Output formats
 --------------
-- GeoTIFF for geospatial input rasters.
-- PNG for non-geospatial input images.
-- Image orientation is preserved as SAM 3 receives it.
+- GeoTIFF for geospatial inputs.
+- PNG for non-geospatial inputs.
+- Image orientation is preserved as SAM3 receives it.
 """
 
 import os
@@ -69,12 +70,12 @@ if torch.cuda.is_available():
 
 
 # ---------------------------------------------------------------------
-# Detect whether input has valid geospatial metadata
+# Detect whether the input raster has CRS and transform
 # ---------------------------------------------------------------------
 
 def is_geospatial_tiff(path):
     """
-    Return True when the raster has both a CRS and an affine transform.
+    Return True when the input raster has a CRS and affine transform.
     """
 
     import rasterio
@@ -90,7 +91,7 @@ def is_geospatial_tiff(path):
 
 
 # ---------------------------------------------------------------------
-# Build a safe GeoTIFF output profile
+# Build safe GeoTIFF profile
 # ---------------------------------------------------------------------
 
 def _safe_profile_from_src(
@@ -101,7 +102,7 @@ def _safe_profile_from_src(
     dtype,
 ):
     """
-    Construct a clean GeoTIFF profile while preserving CRS and transform.
+    Create a clean GeoTIFF profile while preserving CRS and transform.
     """
 
     import rasterio
@@ -114,15 +115,15 @@ def _safe_profile_from_src(
     except Exception:
         source_profile = {}
 
-    safe_geospatial_properties = {}
+    safe_metadata = {}
 
     for key in ("transform", "crs"):
         value = source_profile.get(key)
 
         if value is not None:
-            safe_geospatial_properties[key] = value
+            safe_metadata[key] = value
 
-    profile = {
+    output_profile = {
         "driver": "GTiff",
         "height": height,
         "width": width,
@@ -132,11 +133,11 @@ def _safe_profile_from_src(
     }
 
     if count == 1:
-        profile["nodata"] = 0
+        output_profile["nodata"] = 0
 
-    profile.update(safe_geospatial_properties)
+    output_profile.update(safe_metadata)
 
-    return profile
+    return output_profile
 
 
 # ---------------------------------------------------------------------
@@ -146,22 +147,23 @@ def _safe_profile_from_src(
 def write_instances_tif_strict(
     input_path,
     output_path,
-    labels,
+    labels_2d_int32,
 ):
     """Write a single-band Int32 instance-label GeoTIFF."""
 
     import rasterio
 
-    labels = np.asarray(
-        labels,
-        dtype=np.int32,
-    )
+    labels = np.asarray(labels_2d_int32)
+
+    if labels.ndim == 3 and 1 in labels.shape:
+        labels = np.squeeze(labels)
 
     if labels.ndim != 2:
         raise ValueError(
-            f"Instance raster must be two-dimensional; "
-            f"received shape {labels.shape}."
+            f"Instance raster must be 2D, received {labels.shape}."
         )
+
+    labels = labels.astype(np.int32)
 
     height, width = labels.shape
 
@@ -189,22 +191,23 @@ def write_instances_tif_strict(
 def write_mask_tif_strict(
     input_path,
     output_path,
-    mask,
+    mask_2d_uint8,
 ):
     """Write a single-band UInt8 binary-mask GeoTIFF."""
 
     import rasterio
 
-    mask = np.asarray(
-        mask,
-        dtype=np.uint8,
-    )
+    mask = np.asarray(mask_2d_uint8)
+
+    if mask.ndim == 3 and 1 in mask.shape:
+        mask = np.squeeze(mask)
 
     if mask.ndim != 2:
         raise ValueError(
-            f"Binary mask must be two-dimensional; "
-            f"received shape {mask.shape}."
+            f"Binary mask must be 2D, received {mask.shape}."
         )
+
+    mask = mask.astype(np.uint8)
 
     height, width = mask.shape
 
@@ -232,31 +235,30 @@ def write_mask_tif_strict(
 def write_rgb_tif_strict(
     input_path,
     output_path,
-    rgb_array,
+    rgb_hwc_uint8,
 ):
     """
     Write a three-band UInt8 RGB GeoTIFF.
 
-    Foreground retains its original RGB values.
-    Background is written as black.
+    Foreground pixels retain their original RGB values.
+    Background pixels are black.
     """
 
     import rasterio
     from rasterio.enums import ColorInterp
 
-    rgb_array = np.asarray(
-        rgb_array,
-        dtype=np.uint8,
-    )
+    rgb_array = np.asarray(rgb_hwc_uint8)
 
     if (
         rgb_array.ndim != 3
         or rgb_array.shape[2] != 3
     ):
         raise ValueError(
-            f"RGB raster must have shape H x W x 3; "
-            f"received shape {rgb_array.shape}."
+            f"RGB output must have shape H x W x 3, "
+            f"received {rgb_array.shape}."
         )
+
+    rgb_array = rgb_array.astype(np.uint8)
 
     height, width, _ = rgb_array.shape
 
@@ -293,6 +295,7 @@ def write_rgb_tif_strict(
         "w",
         **profile,
     ) as destination:
+
         destination.write(rgb_chw)
 
         destination.colorinterp = (
@@ -306,11 +309,11 @@ def write_rgb_tif_strict(
 # PNG writers
 # ---------------------------------------------------------------------
 
-def write_png_mask(output_path, mask):
-    """Write an 8-bit binary PNG."""
+def write_png_mask(output_path, mask_uint8_2d):
+    """Write the binary mask as an 8-bit PNG."""
 
     mask = np.asarray(
-        mask,
+        mask_uint8_2d,
         dtype=np.uint8,
     )
 
@@ -328,23 +331,21 @@ def write_png_mask(output_path, mask):
     )
 
 
-def write_png_instances(output_path, labels):
+def write_png_instances(output_path, label_map_int32_2d):
     """
-    Write an instance-label PNG.
+    Write instance labels as an 8-bit PNG.
 
-    Important: PNG output is limited to labels 0-255.
-    GeoTIFF should be used when more than 255 instances are expected.
+    Values above 255 are clipped. Use GeoTIFF when more than 255
+    instance IDs need to be preserved.
     """
 
-    labels = np.asarray(labels)
+    labels = np.asarray(label_map_int32_2d)
 
-    if labels.max(initial=0) > 255:
-        raise ValueError(
-            "The instance map contains more than 255 labels. "
-            "Use GeoTIFF output to preserve all instance IDs."
-        )
-
-    labels_uint8 = labels.astype(np.uint8)
+    labels_uint8 = np.clip(
+        labels,
+        0,
+        255,
+    ).astype(np.uint8)
 
     Path(output_path).parent.mkdir(
         parents=True,
@@ -360,11 +361,11 @@ def write_png_instances(output_path, labels):
     )
 
 
-def write_png_rgb(output_path, rgb_array):
-    """Write an 8-bit RGB PNG."""
+def write_png_rgb(output_path, rgb_uint8_hwc):
+    """Write the RGB foreground mask as a PNG."""
 
     rgb_array = np.asarray(
-        rgb_array,
+        rgb_uint8_hwc,
         dtype=np.uint8,
     )
 
@@ -383,21 +384,18 @@ def write_png_rgb(output_path, rgb_array):
 
 
 # ---------------------------------------------------------------------
-# Image loading and orientation
+# Load image while preserving the required orientation
 # ---------------------------------------------------------------------
 
-def load_image_preserve_orientation(
-    path,
-    geospatial,
-):
+def load_image_preserve_orientation(path, geospatial):
     """
-    Load the image using the same orientation provided to SAM 3.
+    Load image safely.
 
-    Geospatial rasters:
+    Geospatial image:
     - Raw raster orientation is retained.
     - EXIF orientation is not applied.
 
-    Non-geospatial images:
+    Non-geospatial image:
     - EXIF orientation is applied.
     """
 
@@ -421,45 +419,64 @@ def load_image_preserve_orientation(
 
 
 # ---------------------------------------------------------------------
-# Move processor objects to the processing device
+# Move model and processor components to processing device
 # ---------------------------------------------------------------------
 
 def _move_obj_to_device(obj, device):
-    """Recursively move modules and tensors to a processing device."""
+    """Recursively move PyTorch modules and tensors to a device."""
 
     visited = set()
 
     def _move(value):
+
         if id(value) in visited:
             return value
 
         visited.add(id(value))
 
         if isinstance(value, nn.Module):
+
             try:
-                return value.to(device)
+                value = value.to(device)
+
+                for name, child in value.named_children():
+                    try:
+                        setattr(
+                            value,
+                            name,
+                            child.to(device),
+                        )
+                    except Exception:
+                        pass
+
+                return value
+
             except Exception:
                 return value
 
         if isinstance(value, torch.Tensor):
+
             try:
                 return value.to(device)
             except Exception:
                 return value
 
         if isinstance(value, list):
+
             return [
                 _move(item)
                 for item in value
             ]
 
         if isinstance(value, tuple):
+
             return tuple(
                 _move(item)
                 for item in value
             )
 
         if isinstance(value, dict):
+
             return {
                 key: _move(item)
                 for key, item in value.items()
@@ -468,6 +485,7 @@ def _move_obj_to_device(obj, device):
         return value
 
     for name, value in vars(obj).items():
+
         try:
             moved_value = _move(value)
 
@@ -477,28 +495,31 @@ def _move_obj_to_device(obj, device):
                     name,
                     moved_value,
                 )
+
         except Exception:
             pass
 
 
 # ---------------------------------------------------------------------
-# Parse comma-separated prompts
+# Split comma-separated prompt input
 # ---------------------------------------------------------------------
 
 def expand_prompt(prompt):
     """
     Split comma-separated prompt input into individual terms.
 
-    Duplicate terms are removed while preserving their entered order.
+    Duplicate terms are removed while preserving the input order.
     A maximum of eight prompt terms is retained.
     """
 
     if not prompt or not prompt.strip():
         return []
 
+    normalized_prompt = prompt.strip().lower()
+
     terms = [
-        term.strip().lower()
-        for term in prompt.split(",")
+        term.strip()
+        for term in normalized_prompt.split(",")
         if term.strip()
     ]
 
@@ -508,12 +529,12 @@ def expand_prompt(prompt):
 
 
 # ---------------------------------------------------------------------
-# Normalize SAM 3 mask output
+# Prepare SAM masks
 # ---------------------------------------------------------------------
 
 def prepare_masks(masks):
     """
-    Convert SAM 3 masks to a NumPy array with shape [N, H, W].
+    Convert SAM mask output to a NumPy array with shape [N, H, W].
     """
 
     if masks is None:
@@ -545,7 +566,7 @@ def prepare_masks(masks):
 
 
 # ---------------------------------------------------------------------
-# Normalize confidence-score output
+# Prepare SAM confidence scores
 # ---------------------------------------------------------------------
 
 def prepare_scores(scores):
@@ -568,105 +589,6 @@ def prepare_scores(scores):
     )
 
 
-# ---------------------------------------------------------------------
-# Convert one predicted mask to the original image dimensions
-# ---------------------------------------------------------------------
-
-def prepare_binary_mask(
-    mask,
-    threshold,
-    target_height,
-    target_width,
-):
-    """
-    Convert a returned mask to a Boolean array.
-
-    Boolean masks are used directly.
-    Numeric masks are thresholded.
-    """
-
-    mask_array = np.asarray(mask)
-
-    if mask_array.dtype == np.bool_:
-        binary_mask = mask_array.copy()
-    else:
-        binary_mask = mask_array > threshold
-
-    if binary_mask.shape != (
-        target_height,
-        target_width,
-    ):
-        mask_image = Image.fromarray(
-            binary_mask.astype(np.uint8) * 255,
-            mode="L",
-        )
-
-        resized_image = mask_image.resize(
-            (target_width, target_height),
-            resample=Image.NEAREST,
-        )
-
-        binary_mask = (
-            np.asarray(resized_image) >= 128
-        )
-
-    return binary_mask.astype(bool)
-
-
-# ---------------------------------------------------------------------
-# Rank masks within one prompt
-# ---------------------------------------------------------------------
-
-def confidence_order(
-    masks,
-    scores,
-    prompt,
-    feedback,
-):
-    """
-    Rank masks from highest to lowest confidence within one prompt.
-
-    If the number of scores does not match the number of masks,
-    the returned mask order is used.
-    """
-
-    number_of_masks = masks.shape[0]
-
-    scores_array = np.asarray(
-        scores,
-        dtype=np.float32,
-    )
-
-    if scores_array.size == number_of_masks:
-        safe_scores = np.nan_to_num(
-            scores_array,
-            nan=-np.inf,
-            posinf=-np.inf,
-            neginf=-np.inf,
-        )
-
-        order = np.argsort(
-            -safe_scores,
-            kind="stable",
-        )
-
-        feedback.pushInfo(
-            f'Prompt "{prompt}": ranked '
-            f"{number_of_masks} masks by confidence."
-        )
-
-        return order
-
-    feedback.pushWarning(
-        f'Prompt "{prompt}": received '
-        f"{number_of_masks} masks but "
-        f"{scores_array.size} scores. "
-        "The original mask order will be used."
-    )
-
-    return np.arange(number_of_masks)
-
-
 # =====================================================================
 # QGIS Processing Algorithm
 # =====================================================================
@@ -687,12 +609,14 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
     # -----------------------------------------------------------------
 
     def tr(self, text):
+
         return QCoreApplication.translate(
             "SAM3SingleImagePKL",
             text,
         )
 
     def icon(self):
+
         icon_path = os.path.join(
             os.path.dirname(__file__),
             "Logo_AgriSam3.jpg",
@@ -704,32 +628,38 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         return super().icon()
 
     def createInstance(self):
+
         return SAM3SingleImagePKL()
 
     def name(self):
+
         return "sam3_single_image_pkl"
 
     def displayName(self):
+
         return self.tr(
             "SAM3 (Single) - Instances, Binary Mask, RGB Mask"
         )
 
     def group(self):
+
         return "AgriSAM3"
 
     def groupId(self):
+
         return "AgriSAM3"
 
     def shortHelpString(self):
+
         return self.tr(
             """
-            <h3>SAM 3 Single-Image Segmentation</h3>
+            <h3>SAM3 Single-Image Segmentation</h3>
 
             <b>Prompt processing</b><br/>
-            Comma-separated terms are evaluated individually.
-            Candidate masks are ranked by confidence only within
-            each prompt. Confidence scores are not compared across
-            different prompt terms.<br/><br/>
+            Comma-separated terms are submitted to SAM3 individually.
+            Masks and scores from all terms are then combined.
+            The combined masks are ranked from highest to lowest
+            confidence before creating the instance map.<br/><br/>
 
             <b>Outputs</b><br/>
             1. Instance-label raster<br/>
@@ -739,7 +669,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         )
 
     # -----------------------------------------------------------------
-    # Processing parameters
+    # Parameters
     # -----------------------------------------------------------------
 
     def initAlgorithm(self, config=None):
@@ -754,7 +684,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         self.addParameter(
             QgsProcessingParameterFile(
                 self.MODEL_PKL,
-                self.tr("Pickled SAM 3 model (.pkl)"),
+                self.tr("Pickled SAM3 model (.pkl)"),
                 behavior=QgsProcessingParameterFile.File,
             )
         )
@@ -814,29 +744,33 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         # Read and validate parameters
         # -------------------------------------------------------------
 
-        layer = self.parameterAsRasterLayer(
+        input_layer = self.parameterAsRasterLayer(
             parameters,
             self.INPUT_RASTER,
             context,
         )
 
-        if layer is None:
+        if input_layer is None:
+
             feedback.reportError(
                 "The input raster layer is missing.",
                 fatalError=True,
             )
+
             return {}
 
-        img_path = layer.source().split("|")[0]
+        image_path = input_layer.source().split("|")[0]
 
-        if not os.path.exists(img_path):
+        if not image_path or not os.path.exists(image_path):
+
             feedback.reportError(
-                f"Input image was not found: {img_path}",
+                f"Input image was not found: {image_path}",
                 fatalError=True,
             )
+
             return {}
 
-        model_pkl = self.parameterAsString(
+        model_path = self.parameterAsString(
             parameters,
             self.MODEL_PKL,
             context,
@@ -854,27 +788,33 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             context,
         )
 
-        if not model_pkl or not os.path.exists(model_pkl):
+        if not model_path or not os.path.exists(model_path):
+
             feedback.reportError(
-                f"SAM 3 model was not found: {model_pkl}",
+                f"SAM3 model was not found: {model_path}",
                 fatalError=True,
             )
+
             return {}
 
         if threshold < 0.0 or threshold > 1.0:
+
             feedback.reportError(
                 "The threshold must be between 0 and 1.",
                 fatalError=True,
             )
+
             return {}
 
         prompts = expand_prompt(prompt_input)
 
         if not prompts:
+
             feedback.reportError(
                 "At least one text prompt is required.",
                 fatalError=True,
             )
+
             return {}
 
         feedback.pushInfo(
@@ -882,32 +822,35 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         )
 
         feedback.pushInfo(
-            "Prompts will be evaluated individually."
+            "Prompt terms will be submitted to SAM3 individually."
         )
 
         feedback.pushInfo(
-            "Masks will be confidence-ranked within each prompt."
-        )
-
-        feedback.pushInfo(
-            "Confidence scores will not be compared across prompts."
+            "Masks from all prompt terms will be combined and "
+            "ranked together by confidence."
         )
 
         # -------------------------------------------------------------
-        # Load image
+        # Determine input type and load image
         # -------------------------------------------------------------
 
-        geospatial = is_geospatial_tiff(img_path)
+        geospatial = is_geospatial_tiff(
+            image_path
+        )
 
-        image, image_np, original_height, original_width = (
-            load_image_preserve_orientation(
-                img_path,
-                geospatial,
-            )
+        (
+            image,
+            image_array,
+            original_height,
+            original_width,
+        ) = load_image_preserve_orientation(
+            image_path,
+            geospatial,
         )
 
         feedback.pushInfo(
-            f"Input size: {original_width} x {original_height}"
+            f"Input dimensions: "
+            f"{original_width} x {original_height}"
         )
 
         feedback.pushInfo(
@@ -919,18 +862,27 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         # -------------------------------------------------------------
 
         feedback.pushInfo(
-            f"Loading SAM 3 model: {model_pkl}"
+            f"Loading SAM3 model: {model_path}"
         )
 
         try:
-            with open(model_pkl, "rb") as model_file:
-                model = pickle.load(model_file)
+
+            with open(
+                model_path,
+                "rb",
+            ) as model_file:
+
+                model = pickle.load(
+                    model_file
+                )
 
         except Exception as error:
+
             feedback.reportError(
                 f"Model loading failed: {str(error)[:300]}",
                 fatalError=True,
             )
+
             return {}
 
         device = torch.device(
@@ -955,33 +907,62 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             device,
         )
 
-        # Store masks and scores separately for each prompt.
-        prompt_results = []
+        try:
+            torch.backends.cudnn.benchmark = True
+            torch.set_float32_matmul_precision("high")
+        except Exception:
+            pass
+
+        use_fp16 = device.type == "cuda"
+
+        inference_dtype = (
+            torch.float16
+            if use_fp16
+            else torch.float32
+        )
+
+        feedback.pushInfo(
+            f"Precision: "
+            f"{'FP16' if use_fp16 else 'FP32'}"
+        )
 
         # -------------------------------------------------------------
-        # SAM 3 inference
+        # SAM3 inference
         # -------------------------------------------------------------
+
+        all_masks = []
+        all_scores = []
 
         with torch.inference_mode():
 
-            state = processor.set_image(image)
+            state = processor.set_image(
+                image
+            )
 
             for current_prompt in prompts:
 
                 if feedback.isCanceled():
+
                     feedback.pushInfo(
                         "Processing was cancelled."
                     )
+
                     return {}
 
                 feedback.pushInfo(
                     f'Evaluating prompt: "{current_prompt}"'
                 )
 
-                output = processor.set_text_prompt(
-                    state=state,
-                    prompt=current_prompt,
-                )
+                with torch.autocast(
+                    device_type="cuda",
+                    dtype=inference_dtype,
+                    enabled=use_fp16,
+                ):
+
+                    output = processor.set_text_prompt(
+                        state=state,
+                        prompt=current_prompt,
+                    )
 
                 masks = prepare_masks(
                     output.get("masks")
@@ -995,23 +976,28 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
                     masks is None
                     or masks.shape[0] == 0
                 ):
+
                     feedback.pushInfo(
-                        f'No masks were detected for '
-                        f'"{current_prompt}".'
+                        f'Prompt "{current_prompt}": '
+                        "no masks detected."
                     )
+
                     continue
 
-                prompt_results.append(
-                    {
-                        "prompt": current_prompt,
-                        "masks": masks,
-                        "scores": scores,
-                    }
+                all_masks.append(
+                    masks
                 )
+
+                if scores.size > 0:
+
+                    all_scores.extend(
+                        scores.tolist()
+                    )
 
                 feedback.pushInfo(
                     f'Prompt "{current_prompt}": '
-                    f"{masks.shape[0]} mask(s) detected."
+                    f"{masks.shape[0]} mask(s) detected "
+                    f"and {scores.size} score(s) returned."
                 )
 
         # -------------------------------------------------------------
@@ -1019,114 +1005,191 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         # -------------------------------------------------------------
 
         label_map = np.zeros(
-            (original_height, original_width),
+            (
+                original_height,
+                original_width,
+            ),
             dtype=np.int32,
         )
 
-        union_binary = np.zeros(
-            (original_height, original_width),
+        union_mask01 = np.zeros(
+            (
+                original_height,
+                original_width,
+            ),
             dtype=np.uint8,
         )
 
-        next_instance_id = 1
-        total_detected_masks = 0
+        total_masks = 0
+        mean_score = float("nan")
 
         # -------------------------------------------------------------
-        # Process prompt groups individually
+        # Build confidence-ranked instance map
         # -------------------------------------------------------------
 
-        for prompt_result in prompt_results:
+        if all_masks:
 
-            current_prompt = prompt_result["prompt"]
-            prompt_masks = prompt_result["masks"]
-            prompt_scores = prompt_result["scores"]
-
-            number_of_masks = prompt_masks.shape[0]
-
-            total_detected_masks += number_of_masks
-
-            # Rank masks only within the current prompt.
-            order = confidence_order(
-                masks=prompt_masks,
-                scores=prompt_scores,
-                prompt=current_prompt,
-                feedback=feedback,
+            masks = np.concatenate(
+                all_masks,
+                axis=0,
             )
 
-            # Process masks from highest to lowest confidence.
-            for mask_index in order:
+            (
+                total_masks,
+                mask_height,
+                mask_width,
+            ) = masks.shape
 
-                mask_binary = prepare_binary_mask(
-                    mask=prompt_masks[mask_index],
-                    threshold=threshold,
-                    target_height=original_height,
-                    target_width=original_width,
+            scores_array = np.asarray(
+                all_scores,
+                dtype=np.float32,
+            )
+
+            finite_scores = scores_array[
+                np.isfinite(scores_array)
+            ]
+
+            if finite_scores.size > 0:
+
+                mean_score = float(
+                    np.mean(finite_scores)
                 )
 
-                # All accepted masks contribute to the semantic union.
-                union_binary |= mask_binary.astype(np.uint8)
+            resize_needed = (
+                mask_height != original_height
+                or mask_width != original_width
+            )
 
-                # Assign only currently unlabeled pixels.
-                #
-                # Within this prompt, the masks are processed from
-                # highest to lowest confidence. Therefore, the
-                # higher-confidence mask receives overlapping pixels.
-                #
-                # Across different prompts, groups are processed in
-                # the order entered by the user. Existing labels are
-                # not overwritten by subsequent prompts.
+            # Match the batch algorithm:
+            # use the first N scores if at least N scores are available.
+            if scores_array.size >= total_masks:
+
+                order = np.argsort(
+                    scores_array[:total_masks]
+                )[::-1]
+
+                feedback.pushInfo(
+                    f"Ranked {total_masks} masks from highest "
+                    "to lowest confidence."
+                )
+
+            else:
+
+                order = np.arange(
+                    total_masks
+                )
+
+                feedback.pushWarning(
+                    f"Found {total_masks} masks but only "
+                    f"{scores_array.size} scores. "
+                    "The original mask order will be used."
+                )
+
+            # ---------------------------------------------------------
+            # Process masks from highest to lowest confidence
+            # ---------------------------------------------------------
+
+            for instance_index in order:
+
+                numeric_mask = (
+                    masks[instance_index] > threshold
+                ).astype(np.uint8)
+
+                if resize_needed:
+
+                    mask_image = Image.fromarray(
+                        numeric_mask * 255,
+                        mode="L",
+                    )
+
+                    resized_mask = np.asarray(
+                        mask_image.resize(
+                            (
+                                original_width,
+                                original_height,
+                            ),
+                            resample=Image.NEAREST,
+                        )
+                    )
+
+                    binary_mask = (
+                        resized_mask >= 128
+                    )
+
+                else:
+
+                    binary_mask = (
+                        numeric_mask == 1
+                    )
+
+                # Add all accepted mask pixels to the binary union.
+                union_mask01 |= (
+                    binary_mask.astype(np.uint8)
+                )
+
+                # Only assign previously unlabeled pixels.
+                # Because masks are confidence-ranked, overlapping
+                # pixels are retained by the higher-ranked mask.
                 new_pixels = (
-                    mask_binary
+                    binary_mask
                     & (label_map == 0)
                 )
 
                 if np.any(new_pixels):
-                    label_map[new_pixels] = next_instance_id
 
-                    feedback.pushInfo(
-                        f'Prompt "{current_prompt}": '
-                        f"assigned instance ID "
-                        f"{next_instance_id}."
+                    # This matches the batch code exactly.
+                    # The instance ID corresponds to the original
+                    # concatenated mask index plus one.
+                    label_map[new_pixels] = (
+                        int(instance_index) + 1
                     )
 
-                    next_instance_id += 1
+        else:
+
+            feedback.pushWarning(
+                "No masks were detected. Empty outputs will be written."
+            )
 
         # -------------------------------------------------------------
-        # Create binary and RGB output arrays
+        # Generate binary and RGB outputs
         # -------------------------------------------------------------
 
-        binary_mask_uint8 = (
-            union_binary.astype(np.uint8) * 255
-        )
+        union_uint8 = (
+            union_mask01 * 255
+        ).astype(np.uint8)
 
         rgb_mask = (
-            image_np
-            * union_binary[..., None]
+            image_array
+            * union_mask01[..., None]
         ).astype(np.uint8)
 
         foreground_pixels = int(
-            np.count_nonzero(union_binary)
+            np.count_nonzero(
+                union_mask01
+            )
         )
 
-        assigned_instances = next_instance_id - 1
-
-        feedback.pushInfo(
-            f"Total returned masks: {total_detected_masks}"
+        unique_instances = np.unique(
+            label_map[label_map > 0]
         )
 
         feedback.pushInfo(
-            f"Assigned instances: {assigned_instances}"
+            f"Total masks: {total_masks}"
+        )
+
+        feedback.pushInfo(
+            f"Instance labels containing pixels: "
+            f"{unique_instances.size}"
         )
 
         feedback.pushInfo(
             f"Foreground pixels: {foreground_pixels}"
         )
 
-        if not prompt_results:
-            feedback.pushWarning(
-                "No detections were returned for any prompt. "
-                "Empty outputs will be written."
-            )
+        feedback.pushInfo(
+            f"Mean confidence score: "
+            f"{round(mean_score, 4) if np.isfinite(mean_score) else 'nan'}"
+        )
 
         # -------------------------------------------------------------
         # Read output paths
@@ -1151,64 +1214,67 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         )
 
         # -------------------------------------------------------------
-        # Write outputs
+        # Write output files
         # -------------------------------------------------------------
 
         try:
+
             if geospatial:
 
                 write_instances_tif_strict(
-                    input_path=img_path,
+                    input_path=image_path,
                     output_path=output_instances,
-                    labels=label_map,
+                    labels_2d_int32=label_map,
                 )
 
                 write_mask_tif_strict(
-                    input_path=img_path,
+                    input_path=image_path,
                     output_path=output_mask,
-                    mask=binary_mask_uint8,
+                    mask_2d_uint8=union_uint8,
                 )
 
                 write_rgb_tif_strict(
-                    input_path=img_path,
+                    input_path=image_path,
                     output_path=output_rgb,
-                    rgb_array=rgb_mask,
+                    rgb_hwc_uint8=rgb_mask,
                 )
 
             else:
 
                 write_png_instances(
                     output_path=output_instances,
-                    labels=label_map,
+                    label_map_int32_2d=label_map,
                 )
 
                 write_png_mask(
                     output_path=output_mask,
-                    mask=binary_mask_uint8,
+                    mask_uint8_2d=union_uint8,
                 )
 
                 write_png_rgb(
                     output_path=output_rgb,
-                    rgb_array=rgb_mask,
+                    rgb_uint8_hwc=rgb_mask,
                 )
 
         except Exception as error:
+
             feedback.reportError(
                 f"Output writing failed: {str(error)[:300]}",
                 fatalError=True,
             )
+
             return {}
 
         feedback.pushInfo(
-            f"Instance output: {output_instances}"
+            f"Instance raster written: {output_instances}"
         )
 
         feedback.pushInfo(
-            f"Binary-mask output: {output_mask}"
+            f"Binary mask written: {output_mask}"
         )
 
         feedback.pushInfo(
-            f"RGB-mask output: {output_rgb}"
+            f"RGB mask written: {output_rgb}"
         )
 
         feedback.setProgress(100)
