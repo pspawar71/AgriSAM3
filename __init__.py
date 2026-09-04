@@ -15,7 +15,7 @@ class AgriSAM3Plugin:
     
     def initGui(self):
         # Create action for the toolbar/menu
-        icon_path = os.path.join(os.path.dirname(__file__), 'icon.png')
+        icon_path = os.path.join(os.path.dirname(__file__), 'Logo_AgriSam3.jpg')
         self.action = QAction(QIcon(icon_path), "AgriSAM3: Field Segmentation", self.iface.mainWindow())
         self.action.triggered.connect(self.run_agrisam3)
         
