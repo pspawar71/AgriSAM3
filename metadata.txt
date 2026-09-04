@@ -1,14 +1,15 @@
 [general]
 name=AgriSAM3
 qgisMinimumVersion=3.0
-description=SAM3 Processing tool for QGIS
+description=SAM3-based segmentation processing tool for QGIS
 version=0.1
 author=Popat Pawar
 email=pspawar71@gmail.com
-about=SAM3 segmentation implementation.
+about=AgriSAM3 provides SAM3-based image segmentation functionality through the QGIS Processing framework.
 tracker=https://github.com/pspawar71/AgriSAM3/issues
 repository=https://github.com/pspawar71/AgriSAM3
-tags=SAM3,processing, raster, ai
+homepage=https://github.com/pspawar71/AgriSAM3
+tags=SAM3,processing, raster, AI
 category=Raster
 experimental=True
 hasProcessingProvider=yes
