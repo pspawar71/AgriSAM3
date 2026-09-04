@@ -131,7 +131,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         • <b>Text Prompts</b> - `plants,vegetations` (comma = OR)<br/>
         • <b>Threshold</b> - 0.0-1.0 (default: 0.3)<br/>
         <b>OUTPUTS:</b><br/>
-        • <b>positive_mask.tif</b> - Pure 0/1 binary mask (float32)<br/>
+        • <b>Binary_mask.tif</b> - Pure 0/1 binary mask (float32)<br/>
         • <b>instances.tif</b> - Single-band Int32 instance labels (0=bg, 1..N=IDs)<br/>
         • <b>summary.csv</b> - Per-plot statistics<br/>
         <b>FEATURES:</b><br/>
