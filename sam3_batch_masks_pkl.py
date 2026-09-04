@@ -307,7 +307,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
         return QCoreApplication.translate("SAM3BatchMasksPKL", s)
 
     def icon(self):
-        icon_path = os.path.join(os.path.dirname(__file__), "icon.png")
+        icon_path = os.path.join(os.path.dirname(__file__), "Logo_AgriSam3.jpg")
         if os.path.exists(icon_path):
             return QIcon(icon_path)
         return super().icon()
@@ -319,7 +319,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
         return "sam3_batch_masks_pkl"
 
     def displayName(self):
-        return self.tr("SAM3 (Batch) – Instances, Binary Mask, Vegetation RGB")
+        return self.tr("SAM3 (Batch) – Instances, Binary Mask, RGB Mask")
 
     def group(self):
         return "AgriSAM3"
@@ -330,7 +330,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
             "Outputs (per image):\n"
             "  • Instance labels (GeoTIFF or PNG)\n"
             "  • Binary union mask (GeoTIFF or PNG)\n"
-            "  • Vegetation RGB mask (GeoTIFF or PNG)\n"
+            "  • RGB mask (GeoTIFF or PNG)\n"
             "Writes PNG only for NON‑geospatial images.\n"
             "Writes GeoTIFF when CRS+transform are detected.\n"
             "summary.csv produced in output folder."
@@ -348,7 +348,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
             self.MODEL_PKL, self.tr("Your SAM3 model (.pkl)"),
             behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(
-            self.POSITIVE_PROMPT, self.tr("Positive text prompt"),
+            self.POSITIVE_PROMPT, self.tr("Text prompt"),
             defaultValue="plants"))
         self.addParameter(QgsProcessingParameterNumber(
             self.THRESHOLD, self.tr("Mask threshold"),
