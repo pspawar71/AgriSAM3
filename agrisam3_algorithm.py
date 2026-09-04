@@ -116,7 +116,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         return 'sam3_polygon_positive_only'
 
     def displayName(self):
-        return 'AgriSAM3'
+        return 'PlotSeg'
 
     def group(self):
         return 'AgriSAM3'
