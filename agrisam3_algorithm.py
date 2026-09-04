@@ -145,7 +145,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT_RASTER, 'Input RGB raster'))
         self.addParameter(QgsProcessingParameterVectorLayer(self.INPUT_POLY, 'Plot polygons'))
         self.addParameter(QgsProcessingParameterBoolean(self.ONLY_SELECTED, 'Use only selected polygons', defaultValue=False))
-        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Positive mask raster (0/1, float32)'))
+        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_MASK, 'Binary mask raster (0/1, float32)'))
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_INSTANCES, 'Instance labels raster (int32)')) 
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Text prompts', defaultValue='plants,leaves'))
