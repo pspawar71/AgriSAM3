@@ -290,7 +290,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     def displayName(self):
         return (
             "SAM3 (PlotSeg) - Instances, Binary Mask, "
-            "RGB Mask and CSV"
+            "RGB Mask"
         )
 
     def group(self):
@@ -353,8 +353,8 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(
             QgsProcessingParameterString(
                 self.POSITIVE_PROMPT,
-                self.tr("Text prompts"),
-                defaultValue="plants,leaves",
+                self.tr("Text prompt"),
+                defaultValue="plants",
             )
         )
 
