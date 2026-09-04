@@ -379,24 +379,40 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
                     )
 
                     # 2) Instance labels (int32)
-                    #    Overlaps: first-come-first-fill (do not overwrite existing IDs).
-                    #    If you prefer "highest-score wins", sort indices here using all_scores.
+                    # Rank masks from highest to lowest confidence.
+                    # Overlapping pixels are assigned to the highest-confidence mask.
                     tile_target = global_instances[row_slice, col_slice]
 
-                    # Optional: if you want highest-score wins in the tile, uncomment:
-                    # if len(all_scores) >= n_pos_masks:
-                    #     order = np.argsort(np.nan_to_num(np.array(all_scores[:n_pos_masks]), nan=-1e9))[::-1]
-                    # else:
-                    #     order = np.arange(n_pos_masks)
-                    # For simplicity (as requested), keep original order:
-                    order = np.arange(n_pos_masks)
+                    scores_np = np.asarray(all_scores, dtype=np.float32)
 
-                    for k in order:
-                        m_bin = (pos_masks[k] > threshold)
-                        new_pixels = m_bin & (tile_target == 0)
-                        if np.any(new_pixels):
-                            tile_target[new_pixels] = next_instance_id
-                            next_instance_id += 1
+                    if scores_np.size >= n_pos_masks:
+                       mask_scores = scores_np[:n_pos_masks]
+                       mask_scores = np.nan_to_num(
+                       mask_scores,
+                       nan=-np.inf,
+                       posinf=-np.inf,
+                       neginf=-np.inf,
+                       )
+
+                # Stable descending sort: highest confidence first.
+                     order = np.argsort(-mask_scores, kind="stable")
+                 else:
+               # Fallback when there is not one score for every mask.
+                     feedback.pushWarning(
+                     f"Polygon {feat_id}: found {n_pos_masks} masks but "
+                     f"only {scores_np.size} scores. Using the original mask order."
+                  )
+                  order = np.arange(n_pos_masks)
+
+           for k in order:
+               m_bin = pos_masks[k] > threshold
+
+               # The current mask can claim only unassigned pixels.
+               new_pixels = m_bin & (tile_target == 0)
+
+               if np.any(new_pixels):
+                  tile_target[new_pixels] = next_instance_id
+                  next_instance_id += 1                   
 
                     results.append({
                         'polygon': feat_id,
