@@ -267,7 +267,13 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             model = pickle.load(f)
 
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        model.to(device).eval()
+        # If model is a torch module this will move it; otherwise it will raise,
+        # so guard with try/except to avoid crashing for non-module pickles.
+        try:
+            model.to(device).eval()
+        except Exception:
+            # Not a torch module; proceed as-is
+            pass
 
         processor = Sam3Processor(model, confidence_threshold=threshold)
         _move_obj_to_device(processor, device)
@@ -286,7 +292,8 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
 
                 if torch.is_tensor(masks):
                     masks = masks.cpu().numpy()
-                if masks is not None and masks.ndim == 4:
+                if masks is not None and getattr(masks, "ndim", None) == 4:
+                    # convert (N,1,H,W) -> (N,H,W)
                     all_masks.append(masks[:, 0])
 
                 if torch.is_tensor(scores):
@@ -294,25 +301,34 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
                 if scores is not None:
                     all_scores.extend(np.ravel(scores))
 
+        # prepare outputs
         label_map = np.zeros((Horig, Worig), dtype=np.int32)
         union01 = np.zeros((Horig, Worig), dtype=np.uint8)
 
         if all_masks:
             masks = np.concatenate(all_masks, axis=0)
             scores = np.asarray(all_scores, dtype=np.float32)
-            if scores.size == masks.shapesafe_scores = np.nan_to_num(
-                scores,
-                nan=-np.inf,
-                posinf=-np.inf,
-                neginf=-np.inf,
+
+            # If the number of scores doesn't match masks, warn and use original order
+            if scores.size != masks.shape[0]:
+                feedback.pushWarning(
+                    f"Found {masks.shape[0]} masks but {scores.size} scores. Using the original mask order."
                 )
-            order = np.argsort(-safe_scores, kind="stable")
+                order = np.arange(masks.shape[0])
+            else:
+                # Replace NaNs/Infs with very small values so sorting is safe
+                safe_scores = np.nan_to_num(
+                    scores,
+                    nan=-np.inf,
+                    posinf=-np.inf,
+                    neginf=-np.inf,
+                )
+                # sort descending by score, stable sort
+                order = np.argsort(-safe_scores, kind="stable")
         else:
-            feedback.pushWarning(
-                f"Found {masks.shape[0]} masks but {scores.size} scores. "
-                "Using the original mask order."
-                )
-            order = np.arange(masks.shape[0])
+            feedback.pushWarning("No masks were produced for the given prompt(s); outputs will be empty.")
+            masks = np.zeros((0, Horig, Worig), dtype=bool)
+            order = np.array([], dtype=int)
 
         next_instance_id = 1
         for mask_index in order:
@@ -323,7 +339,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
                 mb = m > threshold
 
             union01 |= mb.astype(np.uint8)
-            
+
             new_pixels = mb & (label_map == 0)
 
             if np.any(new_pixels):
@@ -336,7 +352,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         # ---- OUTPUT (same rule as batch) ----
         out_inst = self.parameterAsOutputLayer(parameters, self.OUTPUT_INSTANCES, context)
         out_mask = self.parameterAsOutputLayer(parameters, self.OUTPUT_MASK, context)
-        out_veg  = self.parameterAsOutputLayer(parameters, self.OUTPUT_VEG_RGB, context)
+        out_veg = self.parameterAsOutputLayer(parameters, self.OUTPUT_VEG_RGB, context)
 
         if geo:
             write_instances_tif_strict(img_path, out_inst, label_map)
