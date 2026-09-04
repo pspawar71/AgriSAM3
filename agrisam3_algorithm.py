@@ -149,7 +149,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT_INSTANCES, 'Instance labels raster (int32)')) 
         self.addParameter(QgsProcessingParameterFile(self.MODEL_PKL, 'YOUR SAM3 model (.pkl)', behavior=QgsProcessingParameterFile.File))
         self.addParameter(QgsProcessingParameterString(self.POSITIVE_PROMPT, 'Text prompts', defaultValue='plants,leaves'))
-        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Binary threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.3))
+        self.addParameter(QgsProcessingParameterNumber(self.THRESHOLD, 'Mask threshold', type=QgsProcessingParameterNumber.Double, defaultValue=0.3))
         # Let the user pick an exact CSV file path (custom folder + filename)
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT_CSV, 'Summary CSV file', fileFilter='CSV files (*.csv)'))
 
