@@ -101,7 +101,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         super().__init__()
 
     def icon(self):
-        icon_path = os.path.join(os.path.dirname(__file__), 'icon.png')
+        icon_path = os.path.join(os.path.dirname(__file__), 'Logo_AgriSam3.jpg')
         if os.path.exists(icon_path):
             return QIcon(icon_path)
         return QgsProcessingAlgorithm.icon(self)
@@ -128,7 +128,7 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
         • <b>RGB Raster</b> - GeoTIFF orthomosaic<br/>
         • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
         • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
-        • <b>Positive Prompts</b> - `plants,vegetations` (comma = OR)<br/>
+        • <b>Text Prompts</b> - `plants,vegetations` (comma = OR)<br/>
         • <b>Threshold</b> - 0.0-1.0 (default: 0.3)<br/>
         <b>OUTPUTS:</b><br/>
         • <b>positive_mask.tif</b> - Pure 0/1 binary mask (float32)<br/>
