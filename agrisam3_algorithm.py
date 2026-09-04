@@ -971,37 +971,82 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
             # Generate RGB masked output
             # ---------------------------------------------------------
 
-            feedback.pushInfo("Generating RGB masked raster.")
+            feedback.pushInfo("Generating masked multiband raster.")
+            original_data = source.read()
+            number_of_bands = source.count
+            binary_mask = global_binary == 1
+            masked_data = np.where(
+              binary_mask[np.newaxis, :, :],
+              original_data.astype(np.float32),
+              np.nan,
+            ).astype(np.float32)
+            feedback.pushInfo(
+               f"Masked raster contains {number_of_bands} band(s)."
+            )
+            for band_index in range(number_of_bands):
+               valid_count = int(
+                  np.count_nonzero(np.isfinite(masked_data[band_index]))
+                  )
+               feedback.pushInfo(
+                  f"Band {band_index + 1}: "
+                  f"{valid_count} valid masked pixels"
+                  )
+               masked_profile = _clean_profile(source_profile)
+               masked_profile.update(
+                  {
+                     "driver": "GTiff",
+                     "height": raster_height,
+                     "width": raster_width,
+                     "count": number_of_bands,
+                     "dtype": "float32",
+                     "nodata": np.nan,
+                     "compress": "lzw",
+                     "interleave": "band",
+                     }
+                  )
+               source_colorinterp = source.colorinterp
 
-            if source.count >= 3:
-                original_rgb = source.read([1, 2, 3])
+       try:
+          with rasterio.open(
+             output_rgb_mask,
+             "w",
+             **masked_profile,
+             ) as destination:
+                destination.write(masked_data)
+                if (
+                   source_colorinterp
+                   and len(source_colorinterp) == number_of_bands
+                   ):
+                      destination.colorinterp = source_colorinterp
 
-            elif source.count == 1:
-                one_band = source.read(1)[None, ...]
-
-                original_rgb = np.repeat(
-                    one_band,
-                    3,
-                    axis=0,
+          except Exception as error:
+             feedback.pushWarning(
+                "NaN NoData could not be written. "
+                "Using -9999 as the NoData value."
                 )
+             fallback_nodata = -9999.0
+             masked_data_fallback = np.where(
+                np.isnan(masked_data),
+                fallback_nodata,
+                masked_data,
+                ).astype(np.float32)
+             masked_profile["nodata"] = fallback_nodata
+             with rasterio.open(
+                output_rgb_mask,
+                "w",
+                **masked_profile,
+                ) as destination:
+                   destination.write(masked_data_fallback)
+                   if (
+                      source_colorinterp
+                      and len(source_colorinterp) == number_of_bands
+                      ):
+                         destination.colorinterp = source_colorinterp
 
-            else:
-                feedback.reportError(
-                    "The source raster contains no readable bands.",
-                    fatalError=True,
-                )
-                return {}
+             feedback.pushInfo(
+                f"Masked multiband raster written to: {output_rgb_mask}"
+                )           
 
-            original_rgb = np.clip(
-                original_rgb,
-                0,
-                255,
-            ).astype(np.uint8)
-
-            rgb_masked = (
-                original_rgb
-                * global_binary[np.newaxis, :, :]
-            ).astype(np.uint8)
 
             # ---------------------------------------------------------
             # Write binary raster
