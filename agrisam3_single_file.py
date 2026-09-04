@@ -202,7 +202,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         return QCoreApplication.translate("SAM3SingleImagePKL", s)
 
     def icon(self):
-        icon_path = os.path.join(os.path.dirname(__file__), "icon.png")
+        icon_path = os.path.join(os.path.dirname(__file__), "Logo_AgriSam3.jpg")
         if os.path.exists(icon_path):
             return QIcon(icon_path)
         return super().icon()
@@ -214,7 +214,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         return "sam3_single_image_pkl"
 
     def displayName(self):
-        return self.tr("SAM3 (Single) – Instances, Mask, Vegetation RGB")
+        return self.tr("SAM3 (Single) – Instances, Binary Mask, RGB Mask")
 
     def group(self):
         return "AgriSAM3"
@@ -230,7 +230,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             behavior=QgsProcessingParameterFile.File))
 
         self.addParameter(QgsProcessingParameterString(
-            self.POSITIVE_PROMPT, self.tr("Positive text prompt"),
+            self.POSITIVE_PROMPT, self.tr("Text prompt"),
             defaultValue="plants"))
 
         self.addParameter(QgsProcessingParameterNumber(
@@ -245,7 +245,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             self.OUTPUT_MASK, self.tr("Output binary mask")))
 
         self.addParameter(QgsProcessingParameterRasterDestination(
-            self.OUTPUT_VEG_RGB, self.tr("Output vegetation RGB")))
+            self.OUTPUT_VEG_RGB, self.tr("Output RGB Mask")))
 
     # ----------------------------------------------------------------
     # Core processing 
