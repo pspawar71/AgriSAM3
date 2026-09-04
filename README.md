@@ -191,7 +191,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 | :--- | :--- | :--- |
 | **Input Raster** | Your high-res RGB Geotiff | `orthomosaic.tif` |
 | **Plot Polygons** | Vector layer containing the boundaries | `field_plots.shp` |
-| **Positive Prompt** | Keywords for what you want to detect | `plants, leaves` |
+| **Text Prompt** | Keywords for what you want to detect | `plants, leaves` |
 | **Threshold** | Confidence level (0.0 to 1.0) | `0.2` |
 
 <br />
