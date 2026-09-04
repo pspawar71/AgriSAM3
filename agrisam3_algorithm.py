@@ -20,13 +20,6 @@ Outputs
 4. CSV summary:
    Per-polygon detection statistics
 
-Prompt processing
------------------
-- Comma-separated prompt terms are evaluated individually.
-- Masks are ranked by confidence only within the same prompt.
-- Confidence scores are not compared across different prompts.
-- All accepted masks contribute to the binary union.
-- Prompt groups are added to the instance raster in the entered order.
 """
 
 import csv
@@ -303,9 +296,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     def group(self):
         return "AgriSAM3"
 
-    def groupId(self):
-        return "AgriSAM3"
-
     def icon(self):
         icon_path = os.path.join(
             os.path.dirname(__file__),
@@ -320,11 +310,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     def shortHelpString(self):
         return """
         <h3>AgriSAM3 Plot-Level Segmentation</h3>
-
-        <b>Prompt processing</b><br/>
-        Comma-separated terms are evaluated individually.
-        Masks are ranked by confidence only within the same prompt.
-        Scores are not compared across different prompts.<br/><br/>
 
         <b>Outputs</b><br/>
         1. Binary mask with values 0 and 1<br/>
