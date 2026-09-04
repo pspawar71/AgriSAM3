@@ -20,13 +20,6 @@ Outputs
 4. CSV summary:
    Per-polygon and per-prompt detection statistics
 
-Prompt processing
------------------
-- Comma-separated prompt terms are evaluated individually.
-- Masks are ranked by confidence only within each prompt.
-- Confidence scores are not compared across different prompts.
-- Masks from all prompts are combined to create the binary output.
-- Prompt groups are added to the instance raster in the entered order.
 """
 
 import csv
