@@ -290,8 +290,6 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     def group(self):
         return "AgriSAM3"
 
-    def groupId(self):
-        return "AgriSAM3"
 
     def icon(self):
         icon_path = os.path.join(
