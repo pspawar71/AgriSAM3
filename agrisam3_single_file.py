@@ -16,14 +16,6 @@ Outputs
    - Original RGB values for detected foreground
    - Black background
 
-Processing logic
-----------------
-- Comma-separated prompt terms are submitted to SAM3 individually.
-- Masks and confidence scores from all prompt terms are collected.
-- All collected masks are ranked together by confidence score.
-- Masks are processed from highest to lowest confidence.
-- Overlapping pixels are assigned to the first ranked mask that claims them.
-- The binary mask is the logical union of all retained masks.
 
 Output formats
 --------------
@@ -645,9 +637,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
 
         return "AgriSAM3"
 
-    def groupId(self):
-
-        return "AgriSAM3"
+    
 
     def shortHelpString(self):
 
