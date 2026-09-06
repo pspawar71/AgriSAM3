@@ -119,7 +119,7 @@ After this, you should see:
 
 ## AgriSAM3 in QGIS
 
-AgriSAM3 is a QGIS Processing plugin designed for high-precision agricultural segmentation using the **SAM3 (Segment Anything Model 3)** architecture. It allows users to perform field-based analysis by defining separate **Positive** and **Negative** prompts to refine vegetation or feature masks.
+AgriSAM3 is a QGIS Processing plugin for agricultural crop segmentation from RGB imagery using the SAM 3 (Segment Anything Model 3) architecture. It supports both geospatial RGB orthomosaics with plot boundaries for plot-level segmentation and non-geospatial RGB images for individual-image segmentation.
 
 <br />
 
