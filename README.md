@@ -121,21 +121,6 @@ After this, you should see:
 
 AgriSAM3 is a QGIS Processing plugin for agricultural crop segmentation from RGB imagery using the SAM 3 (Segment Anything Model 3) architecture. It supports both geospatial RGB orthomosaics with plot boundaries for plot-level segmentation and non-geospatial RGB images for individual-image segmentation.
 
-<br />
-
-### Features
-✅ BINARY 0/1 mask union
-
-✅ INSTANCE LABEL raster with unique IDs per detection
-
-✅ GPU Accelerated (CUDA/FP16)
-
-✅ Multi-prompt union (plants OR leaves)
-
-✅ Selected polygons support
-
-<br />
-
 ### Installation
 
 Follow these steps to install the plugin manually into QGIS:
