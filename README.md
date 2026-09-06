@@ -1,5 +1,5 @@
 # AgriSAM3
-UAV RGB canopy segmentation pipeline using the SAM 3 model for plot-level crop analysis. Performs zero-shot segmentation of crop canopies, generates plot masks, and exports ready-to-analyze rasters for high-throughput field phenotyping workflows.
+AgriSAM3 is an open-source QGIS plugin that applies SAM 3 to UAV RGB orthomosaics and standard RGB images. It supports text prompt-based segmentation, batch processing, and the export outputs for high-throughput phenotyping.
 
 <p align="center">
   <img src="Logo_AgriSam3.jpg">
@@ -219,15 +219,12 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 2. Select your input RGB raster from the dropdown menu.
 3. Select your Plot Grid layer from the dropdown menu.
 4. Load your SAM3 model (.pkl file) by clicking the "..." button and navigating to the model location.
-5. In the "Positive prompts" field, enter "plants" to detect vegetation.
+5. In the "Text prompt" field, enter "plants" to detect vegetation.
 6. Set the Binary threshold value to 0.200000 (this can be adjusted based on your needs).
 7. Click the "Run" button to execute the segmentation process.
 
 <br />
 
-<p align="center">
-  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_2.jpg">
-</p>
 
 <br />
 
@@ -259,59 +256,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 ---------------------------------------------
 
-## Combining Segmentation Strategies
 
-<br />
-
-> Users can combine multiple strategies and prompts to achieve precise image segmentation. The segmentation output is directly influenced by the prompt information provided.
-
-**Example Workflow:**
-
-> In the example below, a two-step prompting approach was used:
-
-**Step 1:** Soil Removal
-
-> The first prompt was designed to differentiate "plants" (positive) from "soil" (negative). The resulting positive mask was applied to segment the image and remove soil pixels with the [**`fieldMask`**](https://github.com/pspawar71/FIELDimageR-QGIS?tab=readme-ov-file#p6) function from the [**FIELDimageR-QGIS**](https://github.com/pspawar71/FIELDimageR-QGIS) plugin with the following parameters:
-
-<br />
-
-1. index_layer =  "Positive mask raster"
-2. mask_layer_name = "Band 1"
-3. mask_crop_values = "250"
-
-<br />
-
-> This sequential approach ensures that unwanted background elements (soil) are removed before further analysis, improving the accuracy of plant segmentation as highlighted in the image below:
-
-<br />
-
-<p align="center">
-  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_4.jpg">
-</p>
-
-<br />
-
-**Step 2:** Weeds Removal
-
-> The second prompt was designed to differentiate "sow plants in line" (positive) from "weeds" (negative). The resulting positive mask was applied to segment the previus seguimented image from step-1 to remove weed pixels with the same parameters and function [**`fieldMask`**](https://github.com/pspawar71/FIELDimageR-QGIS?tab=readme-ov-file#p6):
-
-<br />
-
-1. index_layer =  "Positive mask raster"
-2. mask_layer_name = "Band 1"
-3. mask_crop_values = "250"
-  
-<br />
-
-<p align="center">
-  <img src="https://github.com/filipematias23/images_FQ/blob/main/readme/ag3_5.jpg">
-</p>
-
-<br />
-
-[Menu](#menu)
-
-<div id="contact" />
 
 ---------------------------------------------
 
