@@ -169,7 +169,6 @@ def _make_binary_mask(mask, threshold, target_height, target_width):
     Convert one predicted mask to a Boolean mask.
 
     Boolean masks are used directly. Numeric masks are thresholded.
-    Masks are resized using nearest-neighbor interpolation if needed.
     """
 
     mask_array = np.asarray(mask)
@@ -202,13 +201,7 @@ def _confidence_order(
     polygon_id,
     feedback,
 ):
-    """
-    Rank masks from highest to lowest confidence within one prompt.
-
-    If there is not exactly one score per mask, the original mask
-    order is used.
-    """
-
+   
     mask_count = masks.shape[0]
     scores_array = np.asarray(scores, dtype=np.float32)
 
@@ -236,8 +229,7 @@ def _confidence_order(
 
 
 def _clean_profile(profile):
-    """Remove inherited raster options that may conflict with outputs."""
-
+    
     cleaned = profile.copy()
 
     for key in (
@@ -310,11 +302,16 @@ class SAM3PolygonPositiveOnly(QgsProcessingAlgorithm):
     def shortHelpString(self):
         return """
         <h3>AgriSAM3 Plot-Level Segmentation</h3>
-
+        <b>INPUTS:</b><br/>
+        • <b>RGB Raster</b> - GeoTIFF orthomosaic<br/>
+        • <b>Plot Polygons</b> - Field trial boundaries (selected/all)<br/>
+        • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
+        • <b>Text Prompt</b> - `plants`<br/>
+        • <b>Threshold</b> - 0.0-1.0 (default: 0.3)<br/>
         <b>Outputs</b><br/>
-        1. Binary mask with values 0 and 1<br/>
-        2. Int32 instance-label raster<br/>
-        3. Float32 three-band RGB raster with NaN background<br/>
+        1. Binary_mask.tif</b> - Pure 0/1 binary mask (float32)<br/>
+        2. instances.tif</b> - Single-band Int32 instance labels (0=bg, 1..N=IDs)<br/>
+        3. RGB_Mask.tif</b> - Float32 three-band RGB raster Mask of targeted concept with NaN background<br/>
         4. Per-polygon CSV summary
         """
 
