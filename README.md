@@ -15,8 +15,6 @@ AgriSAM3 is an open-source QGIS plugin that applies SAM 3 to UAV RGB orthomosaic
 
 [How to Use](#use)
 
-[Combining Segmentation Strategies](#seg)
-
 [Contact](#contact)
 
 <div id="instal" />
