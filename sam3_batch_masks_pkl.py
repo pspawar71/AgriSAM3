@@ -332,7 +332,7 @@ class SAM3BatchMasksPKL(QgsProcessingAlgorithm):
             "  • Output folder: Path to the folder where the segmented output images will be saved.\n"
             "  • SAM3 Model:Pre-trained .pkl file \n"
             "  • Text Prompt: `plants`\n"
-            "  • Threshold: 0.0-1.0 (default: 0.3)\n
+            "  • Threshold: 0.0-1.0 (default: 0.3)\n"
             "Outputs (per image):\n"
             "  • Instance labels (GeoTIFF or PNG)\n"
             "  • Binary union mask (GeoTIFF or PNG)\n"
