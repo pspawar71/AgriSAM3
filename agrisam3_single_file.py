@@ -583,7 +583,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             """
             <h3>SAM3 Single-Image Segmentation</h3>
             <b>Inputs:</b><br/>
-            • <b> RGB raster <br/> - RGB Image
+            • <b> RGB raster </b> - RGB Image 
             • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
             • <b>Text Prompts</b> - `plants`<br/>
             • <b>Threshold</b> - 0.0-1.0 (default: 0.5)<br/>
