@@ -585,7 +585,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
             <b>Inputs:</b><br/>
             • <b> RGB raster </b> - RGB Image 
             • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
-            • <b>Text Prompts</b> - `plants`<br/>
+            • <b>Text Prompt</b> - `plants`<br/>
             • <b>Threshold</b> - 0.0-1.0 (default: 0.5)<br/>
             <b>Outputs</b><br/>
             • <b>instances.tif</b> - Single-band instance labels (0=bg, 1..N=IDs)<br/>
