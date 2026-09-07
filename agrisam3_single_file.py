@@ -582,11 +582,15 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
         return self.tr(
             """
             <h3>SAM3 Single-Image Segmentation</h3>
-
+            <b>Inputs:</b><br/>
+            • <b> RGB raster <br/> - RGB Image
+            • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
+            • <b>Text Prompts</b> - `plants`<br/>
+            • <b>Threshold</b> - 0.0-1.0 (default: 0.5)<br/>
             <b>Outputs</b><br/>
-            1. Consecutive instance labels<br/>
-            2. Binary mask with values 0 and 255<br/>
-            3. Original RGB values over detected foreground
+            • <b>instances.tif</b> - Single-band instance labels (0=bg, 1..N=IDs)<br/>
+            • <b>Binary_mask.tif</b> - Binary mask with values 0 and 255<br/>
+            • <b>RGB_mask.tif</b> - RGB mask over targeted concept<br/>
             """
         )
 
