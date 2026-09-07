@@ -201,7 +201,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 3. Select your Plot Grid layer from the dropdown menu.
 4. Load your SAM3 model (.pkl file) by clicking the "..." button and navigating to the model location.
 5. In the "Text prompt" field, enter "plants" to detect vegetation.
-6. Set the Binary threshold value to 0.200000 (this can be adjusted based on your needs).
+6. Set the Binary threshold value to 0.3 (this can be adjusted based on your needs).
 7. Click the "Run" button to execute the segmentation process.
 
 <br />
@@ -209,11 +209,13 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 <br />
 
-> The tool will generate three output files:
+> The tool will generate four output files:
 
-* positive_mask.tif - Pure 0/1 binary mask (float32)
+* Binary_mask.tif -  0/1 binary mask 
 
-* instances.tif - Single-band Int32 instance labels (0=bg, 1..N=IDs)
+* instances.tif - Single-band  instance labels (0=bg, 1..N=IDs)
+
+* RGB_Mask.tif - Three-band RGB raster Mask of targeted concept with NaN background
 
 * summary.csv - Per-plot statistics
 
