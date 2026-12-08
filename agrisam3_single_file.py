@@ -572,7 +572,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
 
     def displayName(self):
         return self.tr(
-            "SAM3 (Single) - Instances, Binary Mask, RGB Mask"
+            "SAM3 (RGB Raster) - Instances, Binary Mask, RGB Mask"
         )
 
     def group(self):
@@ -581,7 +581,7 @@ class SAM3SingleImagePKL(QgsProcessingAlgorithm):
     def shortHelpString(self):
         return self.tr(
             """
-            <h3>SAM3 Single-Image Segmentation</h3>
+            <h3>SAM3 RGB Raster Segmentation</h3>
             <b>Inputs:</b><br/>
             • <b> RGB raster </b> - RGB Image 
             • <b>SAM3 Model</b> - Pre-trained .pkl file<br/>
