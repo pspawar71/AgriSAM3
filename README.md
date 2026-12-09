@@ -184,7 +184,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 <br />
 
-> Begin by importing both the RGB orthoimage and the plot shapefile into QGIS. Then, access the **`AgriSAM3`** function through the **Processing Toolbox** by navigating to **AgriSAM3 > AgriSAM3** as shown in the following image:
+> Begin by importing both the RGB orthoimage and the plot shapefile into QGIS. Then, access the **`AgriSAM3`** function through the **Processing Toolbox** by navigating to **AgriSAM3 > AgriSAM3(PlotSeg)** as shown in the following image:
 
 <br />
 
