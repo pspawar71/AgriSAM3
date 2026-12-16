@@ -232,15 +232,10 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 **Each output will automatically open in QGIS once the process is complete, as indicated by the checked boxes in the interface.**
 
-<br />
-
-<p align="center">
-  <img src="https://github.com/pspawar71/Tutorial_Images/blob/master/Images/qgisSAM_demo1.gif"
-       alt="QGIS GeoAI workflow"
-       width="800">
-</p>
-<br />
-
+<video width="100%" controls>
+  <source src="https://github.com/pspawar71/Tutorial_Images/blob/master/Images/Video Project 1.mp4" type="video/mp4">
+  Your browser does not support video playback.
+</video>
 [Menu](#menu)
 
 <div id="seg" />
