@@ -194,7 +194,15 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 <br />
 
-> The function is very simple to use. As highlighted in the image above, follow these steps:
+> The function is very simple to use. As highlighted in the image below, follow these steps:
+
+<br />
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/AgSImage_2.png" alt="AgS Image 2">
+</p>
+
+<br />
 
 1. In the QGIS Layers panel, ensure you have loaded both your RGB raster and Plot Grid shapefile.
 2. Select your input RGB raster from the dropdown menu.
