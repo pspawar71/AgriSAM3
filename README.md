@@ -398,6 +398,16 @@ The generated segmentation outputs can be visualized and further analyzed in QGI
 ## License
 This project is licensed under the **GPLv2** - see the `LICENSE` file for details.
 
+---
+
+## 📚 Citation
+
+If you use **AgriSAM3** in your research, please cite:
+
+Pawar, P. S., Matias, F., Heilman, A. M., Souza, M., Aishy, M. D., Larson, J., Hoff, G., Basani, M., Zhou, J., & Vieira, C. C. (2027). Zero-shot agricultural segmentation with SAM 3: Evaluating performance across crops, canopies, and field conditions. *Computers and Electronics in Agriculture*, Article 112794.
+
+**DOI:** https://doi.org/10.1016/j.compag.2026.112794
+
 ## Support
 For bugs or feature requests, please open an issue in the [Bug Tracker](https://github.com/pspawar71/AgriSAM3/issues).
 * **Stars:** If you find this tool useful, please click the ⭐ **Star** button at the top of this GitHub page!
