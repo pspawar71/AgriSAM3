@@ -277,7 +277,7 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
 
 3. **Load SAM3 model:** Click the "..." button next to
    "Picked SAM 3 model (.pkl)" and navigate to your
-   pretrained SAM3 model file.
+   pretrained SAM 3 model file.
 
 4. **Enter text prompt:** In the "Text prompt" field,
    enter "plant" to detect and segment plants.
