@@ -247,7 +247,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 ---------------------------------------------
 
-## SAM3 RGB Raster Segmentation
+## SAM 3 RGB Raster Segmentation
 
 In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of RGB images without requiring plot boundaries. This function uses the SAM 3 model and text prompts to identify and segment objects of interest, such as plants and leaves.
 
