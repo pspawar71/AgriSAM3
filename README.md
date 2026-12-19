@@ -338,6 +338,63 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
 > 🎥 **Video Tutorial:** Watch the [AgriSAM3 step-by-step video tutorial](https://www.linkedin.com/feed/update/urn:li:activity:7500983060184870913/) to learn how to perform RGB image segmentation in QGIS.
 ---------------------------------------------
 
+## SAM3 Batch Processing in QGIS
+
+The **SAM3 (Batch)** function allows users to automatically segment multiple RGB images using a single text prompt and threshold setting.
+
+<br />
+
+> Open the **QGIS Processing Toolbox** and navigate to **AgriSAM3 > SAM3 (Batch) - Instances, Binary Mask, RGB Mask**.
+
+<br />
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/AgSImage_6.png"
+       alt="AgriSAM3 RGB Raster Segmentation"
+       width="900">
+</p>
+
+<br />
+
+> Follow these steps to perform batch segmentation:
+
+1. **Select input folder:** Click the "..." button next to **Input folder** and select the folder containing your RGB images.
+
+2. **Select output folder:** Specify the folder where the segmentation results will be saved.
+
+3. **Load SAM3 model:** Click the "..." button next to **Your SAM 3 model (.pkl)** and select your pretrained SAM 3 model file.
+
+4. **Enter text prompt:** In the **Text prompt** field, enter "plants" to detect vegetation.
+
+5. **Set mask threshold:** Set the **Mask threshold** to 0.5 (adjustable depending on segmentation performance).
+
+6. **Run batch segmentation:** Click the **Run** button to automatically process the RGB images in the selected input folder.
+
+7. **Access segmentation outputs:** Once processing is complete, open the output folder to view the generated results for each image.
+
+<br />
+
+> The tool generates three output files for each processed image:
+
+* **Instance labels:** Raster identifying individual detected objects.
+
+* **Binary mask:** Raster representing detected vegetation.
+
+* **RGB mask:** RGB image containing the segmented vegetation.
+
+<br />
+
+> [!IMPORTANT]
+> **Output Formats:** AgriSAM3 automatically saves segmentation outputs as **PNG** for non-geospatial RGB images and **GeoTIFF** for georeferenced RGB images containing valid coordinate reference system (CRS) and spatial transformation information.
+
+<br />
+
+The generated segmentation outputs can be visualized and further analyzed in QGIS to extract plant phenotypic traits using built-in processing tools.
+
+<br />
+
+---------------------------------------------
+
 ## License
 This project is licensed under the **GPLv2** - see the `LICENSE` file for details.
 
