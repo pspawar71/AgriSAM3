@@ -296,6 +296,16 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
 
 > The tool generates three output files:
 
+<br />
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/AgSImage_4.png"
+       alt="AgriSAM3 RGB Raster Segmentation"
+       width="900">
+</p>
+
+<br />
+
 * **instances.tif** - Single-band raster containing instance
   labels (0 = background, 1...N = individual object IDs).
 
