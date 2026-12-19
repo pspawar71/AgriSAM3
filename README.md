@@ -346,15 +346,11 @@ The **SAM 3 (Batch)** function allows users to automatically segment multiple RG
 
 > Open the **QGIS Processing Toolbox** and navigate to **AgriSAM3 > SAM3 (Batch) - Instances, Binary Mask, RGB Mask**.
 
-<br />
-
 <p align="center">
   <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/AgSImage_6.png"
        alt="AgriSAM3 RGB Raster Segmentation"
        width="900">
 </p>
-
-<br />
 
 > Follow these steps to perform batch segmentation:
 
