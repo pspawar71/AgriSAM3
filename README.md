@@ -334,6 +334,8 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
 
 <br />
 
+> [!TIP]
+> 🎥 **Video Tutorial:** Watch the [AgriSAM3 step-by-step video tutorial](https://www.linkedin.com/feed/update/urn:li:activity:7500983060184870913/) to learn how to perform RGB image segmentation in QGIS.
 ---------------------------------------------
 
 ## License
