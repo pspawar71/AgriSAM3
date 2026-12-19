@@ -155,7 +155,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
     import pip
     pip.main(['install', 'torch', 'torchvision', 'rasterio', 'matplotlib', 'pillow'])
     ```
-3.  Ensure you have your **SAM3 model file (.pkl)** ready for the model input parameter.
+3.  Ensure you have your **SAM 3 model file (.pkl)** ready for the model input parameter.
 
 
 <br />
@@ -207,7 +207,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 1. In the QGIS Layers panel, ensure you have loaded both your RGB raster and Plot Grid shapefile.
 2. Select your input RGB raster from the dropdown menu.
 3. Select your Plot Grid layer from the dropdown menu.
-4. Load your SAM3 model (.pkl file) by clicking the "..." button and navigating to the model location.
+4. Load your SAM 3 model (.pkl file) by clicking the "..." button and navigating to the model location.
 5. In the "Text prompt" field, enter "plants" to detect vegetation.
 6. Set the Binary threshold value to 0.3 (this can be adjusted based on your needs).
 7. Click the "Run" button to execute the segmentation process.
@@ -249,7 +249,7 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 ## SAM3 RGB Raster Segmentation
 
-In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of RGB images without requiring plot boundaries. This function uses the SAM3 model and text prompts to identify and segment objects of interest, such as plants and leaves.
+In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of RGB images without requiring plot boundaries. This function uses the SAM 3 model and text prompts to identify and segment objects of interest, such as plants and leaves.
 
 <br />
 
@@ -276,7 +276,7 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
    "Input raster layer" dropdown menu.
 
 3. **Load SAM3 model:** Click the "..." button next to
-   "Picked SAM3 model (.pkl)" and navigate to your
+   "Picked SAM 3 model (.pkl)" and navigate to your
    pretrained SAM3 model file.
 
 4. **Enter text prompt:** In the "Text prompt" field,
@@ -290,7 +290,7 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
    or retain the default temporary file settings.
 
 7. **Run segmentation:** Click the "Run" button to execute
-   the SAM3 segmentation process.
+   the SAM 3 segmentation process.
 
 <br />
 
