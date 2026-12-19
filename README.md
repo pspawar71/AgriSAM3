@@ -247,7 +247,74 @@ This plugin requires specific AI libraries that are not bundled with standard QG
 
 ---------------------------------------------
 
+## SAM3 RGB Raster Segmentation
 
+In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of RGB images without requiring plot boundaries. This function uses the SAM3 model and text prompts to identify and segment objects of interest, such as plants and leaves.
+
+<br />
+
+> Begin by loading your RGB image into QGIS. Then, open the
+> **Processing Toolbox** and navigate to
+> **AgriSAM3 > SAM3 (RGB Raster) - Instances, Binary Mask, RGB Mask**.
+
+<br />
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/AgSImage_3.png"
+       alt="AgriSAM3 RGB Raster Segmentation"
+       width="900">
+</p>
+
+<br />
+
+> Follow these steps to perform RGB raster segmentation:
+
+1. **Load RGB raster:** In the QGIS Layers panel, ensure your
+   RGB image is loaded and visible.
+
+2. **Select input raster:** Choose your RGB image from the
+   "Input raster layer" dropdown menu.
+
+3. **Load SAM3 model:** Click the "..." button next to
+   "Picked SAM3 model (.pkl)" and navigate to your
+   pretrained SAM3 model file.
+
+4. **Enter text prompt:** In the "Text prompt" field,
+   enter "plant" to detect and segment plants.
+
+5. **Set threshold:** Set the "Confidence and mask threshold"
+   to 0.5. This value can be adjusted depending on
+   segmentation performance.
+
+6. **Configure outputs:** Specify the output file locations
+   or retain the default temporary file settings.
+
+7. **Run segmentation:** Click the "Run" button to execute
+   the SAM3 segmentation process.
+
+<br />
+
+> The tool generates three output files:
+
+* **instances.tif** - Single-band raster containing instance
+  labels (0 = background, 1...N = individual object IDs).
+
+* **Binary_mask.tif** - Binary raster containing detected
+  objects (0 = background, 255 = detected objects).
+
+* **RGB_mask.tif** - Three-band RGB raster showing the
+  segmented objects.
+
+<br />
+
+**Each output will automatically open in QGIS once processing is complete, provided the corresponding output option is checked.**
+
+<br />
+
+The resulting layers can be used to visualize individual instances, binary segmentation masks, and RGB images
+containing the detected instances.
+
+<br />
 
 ---------------------------------------------
 
