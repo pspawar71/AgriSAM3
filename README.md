@@ -338,9 +338,9 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
 > 🎥 **Video Tutorial:** Watch the [AgriSAM3 step-by-step video tutorial](https://www.linkedin.com/feed/update/urn:li:activity:7500983060184870913/) to learn how to perform RGB image segmentation in QGIS.
 ---------------------------------------------
 
-## SAM3 Batch Processing in QGIS
+## SAM 3 Batch Processing in QGIS
 
-The **SAM3 (Batch)** function allows users to automatically segment multiple RGB images using a single text prompt and threshold setting.
+The **SAM 3 (Batch)** function allows users to automatically segment multiple RGB images using a single text prompt and threshold setting.
 
 <br />
 
