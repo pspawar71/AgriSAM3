@@ -321,8 +321,18 @@ In addition to plot-level segmentation, AgriSAM3 supports direct segmentation of
 
 <br />
 
+> [!IMPORTANT]
+> **Supported Imagery:** AgriSAM3 supports both UAV and ground-based RGB imagery in **JPG, JPEG, TIF, TIFF, and PNG** formats.
 The resulting layers can be used to visualize individual instances, binary segmentation masks, and RGB images
 containing the detected instances.
+
+<br />
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/pspawar71/Tutorial_Images/master/Images/AgSImage_5.png"
+       alt="AgriSAM3 RGB Raster Segmentation"
+       width="900">
+</p>
 
 <br />
 
